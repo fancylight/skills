@@ -11,7 +11,7 @@ flow-board link --root <根目录绝对路径> --kind change --id <change_name> 
 flow-board link --root <根目录绝对路径> --kind feedback --id <feedback_id> --thread <当前session_id> --role feedback --platform codex --host local
 ```
 
-接手同一需求的实施或集成测试对话，分别用 `--role implementation`、`--role test` 追加关联，不替换设计对话。同一对话同一事项重复调用是幂等的。Claude Code 可在面板或命令行用 `--platform claude` 关联已确认的对话 ID。
+接手同一需求的实施或集成测试对话，分别用 `--role implementation`、`--role test` 追加关联，不替换设计对话。同一对话同一事项重复调用是幂等的。Claude Code、Cursor 可在面板或命令行分别用 `--platform claude`、`--platform cursor` 关联已确认的对话 ID。
 
 ## 原生侧栏分区
 
