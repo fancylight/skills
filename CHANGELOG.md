@@ -8,6 +8,11 @@
 
 ## [Unreleased]
 
+### Flow Board 对话关联（2026-09-23）
+
+- Codex 需求设计、反馈 Intake、业务与测试接收阶段可将可信当前对话 ID 追加到根 `.flow/board/conversations.json`；一事项支持多对话，不影响 Flow 状态与门禁。
+- 记录侧栏分区同步规则：以 Flow 文件为状态源，仅在 Codex 原生对话管理工具可用时移动已关联对话。
+
 ### 工作站点公共能力（2026-09-21）
 
 - 新增 flow-codex-sites：Edge 扩展优先，跨 Flow 阶段复用个人平台／操作手册，普通操作不创建 feedback。

@@ -30,6 +30,7 @@ description: 调查线上用户反馈或生产问题，产出结构化调查报�
    - 从 `feedback-record.md.tmpl` 渲染 `反馈记录.md`（仅此步骤写入，后续只读）
    - 从 `feedback-report.md.tmpl` 渲染 `调查报告.md`（`status=investigating`，`remediation=pending`）
    - 在 `_index.md` 追加一行
+   - 按 `../flow-codex-core/references/conversation-links.md` 关联当前调查对话；没有可信对话 ID 时跳过，不影响 Intake
 
 2. **Discover**（用户材料齐后立即执行；产出写入调查日志一轮）
    - **2.1 已有 feedback**：读 `.flow/feedback/_index.md`；按接口/主键/标题关键词 grep 历史目录；命中则日志记 `相关 feedback：{id}`（可填 `duplicate_of`）

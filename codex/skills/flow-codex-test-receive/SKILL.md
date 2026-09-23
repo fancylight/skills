@@ -34,6 +34,7 @@ system-test repo/path allowlist 和 capability fingerprint。优先使用编排 
 2. 从根 config 解析 system-test 服务 path；读取 `changes/<change_name>/manifest.yaml`、`test-plan.md`、`test-design.md`。
 3. 读取 `release-sql/` 路径（根镜像与测试仓 `fixtures/release/`）。
 4. 确认 spec_id 为 `st-api-<change_name>`，且仅负责该集成测试 spec。
+   根 change 已存在时，按 `../flow-codex-core/references/conversation-links.md` 关联当前测试对话；不另建 change。
 5. 检查测试仓工作区期望分支与干净基线（该仓通常无 `.flow/config.yaml`，以根 config 中
    `type: system-test` 条目为准）。
 6. **不**调用 OpenSpec；测试设计权威 = test-design + test-plan + manifest。

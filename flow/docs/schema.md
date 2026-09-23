@@ -900,6 +900,10 @@ KB 沉淀：`flow-codex-kb feedback/{id}` 或 `/flow:kb feedback/{id}`，读取�
 
 
 
+## Flow Board 对话关联（可选，Codex 扩展）
+
+根目录 `.flow/board/conversations.json` 为本地面板的对话索引，不属于 change/feedback 状态源。格式为 `{"version":1,"links":[...]}`；每条 link 含 `id`（UUID）、`kind`（`change`/`feedback`）、`itemId`（对应目录名）、`platform`（`codex`/`claude`）、`threadId`、`role`（`design`/`implementation`/`test`/`feedback`/`other`）、`createdAt`（ISO UTC），Codex 本机对话可带 `hostId: local`。同一事项允许多条对话，关联缺失不改变 Flow 进度。只有已确认的真实对话 ID 才能写入；面板或 `flow-board link` 负责幂等、原子写入。自定义侧栏分区是 Codex 应用视图，不写入此文件。
+
 ## Codex Git 命名扩展（flow-v1）
 
 仅 Codex 模板启用 `conventions.agent_git: flow-v1`；Claude legacy 字段与安装行为不变。`branch_pattern` 是完整模式 `feature/{change_name}`，`commit_format` 为 `{requirement_id} {type} {description}`，`commit_language` 为 `zh-CN`，项目级不得固定 task_id。

@@ -20,6 +20,7 @@ description: 将唯一一个已分配的 Flow spec 加载到服务执行 agent �
    产物。
 2. 只读取相关知识库材料和跨服务契约。
 3. 确认当前执行 agent 只负责一个 spec，并检查期望分支。
+   根 change 已存在时，按 `../flow-codex-core/references/conversation-links.md` 关联当前实施对话；不另建 change。
 4. 确认 OpenSpec apply 指令可用。
 5. 向进度文件追加 `[RECEIVE] complete`，并概述已接收范围。
 

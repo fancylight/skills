@@ -16,7 +16,7 @@ core 的 `domain-model.md.tmpl` 完成领域发现；未经 domain verify，不�
 
 ## 根模式
 
-1. 按 `../flow-codex-core/references/git-conventions.md` 明确需求号、中文标题、英文短名和交期，用 init 生成目录及 change.json；已有需求读取或定点 adopt，不重命名。只询问讨论中缺失的信息。
+1. 按 `../flow-codex-core/references/git-conventions.md` 明确需求号、中文标题、英文短名和交期，用 init 生成目录及 change.json；已有需求读取或定点 adopt，不重命名。只询问讨论中缺失的信息。目录创建后按 `../flow-codex-core/references/conversation-links.md` 关联当前设计对话；这不改变 domain 门禁。
 2. 读取根 Flow 配置和已有需求产物。
 3. **除命名元数据外，只创建或修复领域模型**：读取 `../flow-codex-core/assets/templates/domain-model.md.tmpl`，在
    `.flow/changes/<change_name>/domain-model.md` 记录本 change 的 Decision ID、Fact ID、生效条件、
