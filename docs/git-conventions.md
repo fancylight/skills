@@ -30,7 +30,9 @@
 
 ## 验收与统计
 
-已授权的新需求 worktree 使用 `flow-git.py create-worktree --repo REPO --change CHANGE_JSON --path NEW_PATH --base origin/main`，也支持明确的本地基线。脚本从需求元数据取分支，在新工作目录写入独立绑定，不切换或重新绑定源目录。重复路径、重名分支、无效基线会被拒绝；不自动拉取、覆盖或设置 upstream。Hook 对直接创建命令提示这一正式入口，Agent 无需将操作转交用户终端。
+已授权的新需求 worktree 使用 `flow-git.py create-worktree --repo REPO --change CHANGE_JSON --path NEW_PATH --base origin/main`，也支持明确的本地基线。脚本从需求元数据取分支，在新工作目录写入独立绑定，不切换或重新绑定源目录。重复路径、重名分支、无效基线会被拒绝；不自动拉取、覆盖或设置 upstream。
+
+发布集成按任务授权使用原生 Git 创建/切换 release、创建或挂载 worktree、拣选与处理冲突，无须绑定单个 Flow 需求或关闭 Hook。Hook 只强制新写 commit 使用格式校验入口，不再全面拦截分支、集成、恢复及推送；放行不是授权。拣选沿用源提交编号与消息，继续/中止不会被旧需求绑定卡住。进行中的合并/拣选/撤销允许 `git commit --no-edit` 保留原消息；新写发布修复用已授权当前分支的 adhoc 绑定及 commit 入口。push 仍需用户授权，禁止把本地集成授权扩大为发布。
 
 ```powershell
 ./codex/validate.ps1

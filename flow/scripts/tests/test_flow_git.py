@@ -141,13 +141,11 @@ class FlowGitTest(unittest.TestCase):
         self.assertEqual(flow.git(self.repo, 'worktree', 'list', '--porcelain'), before)
         self.assertEqual(flow.branch(self.repo), 'main')
 
-    def test_worktree_hook_points_to_supported_entry(self):
+    def test_worktree_hook_does_not_impose_feature_binding(self):
         self.cli('bind', '--repo', self.repo, '--adhoc', '--existing')
         payload = {'cwd': str(self.repo), 'tool_input': {'cmd':
                    'git worktree add -b feature/example ../example origin/main'}}
-        result = flow.hook(payload)['hookSpecificOutput']
-        self.assertEqual(result['permissionDecision'], 'deny')
-        self.assertIn('create-worktree --repo', result['permissionDecisionReason'])
+        self.assertEqual(flow.hook(payload), {})
         payload['tool_input']['cmd'] = 'python flow-git.py create-worktree --repo REPO --change CHANGE --path DEST --base origin/main'
         self.assertEqual(flow.hook(payload), {})
 
@@ -333,13 +331,21 @@ class FlowGitTest(unittest.TestCase):
 
     def test_hook_supported_calls(self):
         self.bind()
-        for command in ('git commit -m "wrong"', 'git.exe switch wrong', 'git -C . commit -F message.txt',
-                        'git branch wrong', 'git worktree add somewhere', 'git -c x=y commit -m wrong',
+        for command in ('git commit -m "wrong"', 'git -C . commit -F message.txt',
+                        'git -c x=y commit -m wrong', 'git commit --no-edit',
                         'python flow-git.py check-branch; git commit -m wrong'):
             with self.subTest(command=command):
                 result = flow.hook({'cwd': str(self.repo), 'tool_input': {'command': command}})
                 self.assertEqual(result['hookSpecificOutput']['permissionDecision'], 'deny')
         for command in ('git status --short', 'git branch --show-current', 'git add a.txt',
+                        'git switch --create release/261010-zhsh-fengj',
+                        'git worktree add -b release/example ../release main',
+                        'git worktree add ../existing release/existing',
+                        'git cherry-pick abc123', 'git cherry-pick --continue',
+                        'git cherry-pick --abort', 'git merge --abort',
+                        'git rebase --continue', 'git rebase --abort',
+                        'git revert --continue', 'git revert --abort',
+                        'git -c core.editor=true cherry-pick --continue',
                         'python flow-git.py commit --repo . --message-file message.txt', 'git push -u origin HEAD'):
             self.assertEqual(flow.hook({'cwd': str(self.repo), 'tool_input': {'cmd': command}}), {})
 
@@ -414,8 +420,55 @@ class FlowGitTest(unittest.TestCase):
             'command': 'git worktree add -b feature/example ../example origin/main'}}),
             capture_output=True, encoding='utf-8')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('create-worktree --repo',
-                      json.loads(result.stdout)['hookSpecificOutput']['permissionDecisionReason'])
+        self.assertEqual(json.loads(result.stdout), {})
+
+    def test_release_cherry_pick_conflict_continue_and_abort(self):
+        self.bind()
+        source_context = (flow.git_dir(self.repo) / flow.CONTEXT).read_bytes()
+        (self.repo / 'a.txt').write_text('feature change\n', encoding='utf-8')
+        flow.git(self.repo, 'add', 'a.txt')
+        picked = self.cli('commit', '--repo', self.repo, '--message-file',
+                          self.message('glw-92995 fix 修复业务规则'))['commit']
+        (self.repo / 'unrelated.txt').write_text('keep me', encoding='utf-8')
+        target = self.root / 'release checkout'
+        # Real commands pass through the decision function before execution.
+        def run(repo, *args):
+            command = subprocess.list2cmdline(['git', *map(str, args)])
+            self.assertEqual(flow.hook({'cwd': str(repo), 'tool_input': {'cmd': command}}), {})
+            return flow.git(repo, *args)
+        run(self.repo, 'worktree', 'add', '-b', 'release/integration', str(target), 'main')
+        try:
+            # The root config makes the release checkout managed, with no feature binding.
+            (self.root / '.flow/config.yaml').write_text('conventions:\n  agent_git: flow-v1\n', encoding='utf-8')
+            self.assertTrue(flow.managed(target))
+            (target / 'a.txt').write_text('release change\n', encoding='utf-8')
+            flow.git(target, 'add', 'a.txt')
+            self.cli('bind', '--repo', target, '--adhoc', '--existing')
+            self.cli('commit', '--repo', target, '--message-file', self.message('fix 修复发布配置'))
+            baseline = flow.git(target, 'rev-parse', 'HEAD')
+            with self.assertRaises(ValueError):
+                run(target, 'cherry-pick', picked)
+            self.assertTrue((flow.git_dir(target) / 'CHERRY_PICK_HEAD').exists())
+            run(target, 'cherry-pick', '--abort')
+            self.assertEqual(flow.git(target, 'rev-parse', 'HEAD'), baseline)
+            self.assertEqual((target / 'a.txt').read_text(), 'release change\n')
+            with self.assertRaises(ValueError):
+                run(target, 'cherry-pick', picked)
+            (target / 'a.txt').write_text('resolved change\n', encoding='utf-8')
+            run(target, 'add', 'a.txt')
+            self.assertEqual(flow.hook({'cwd': str(target), 'tool_input': {'cmd': 'git commit --no-edit'}}), {})
+            self.assertEqual(flow.hook({'cwd': str(target), 'tool_input': {'cmd': 'git commit -m wrong'}})
+                             ['hookSpecificOutput']['permissionDecision'], 'deny')
+            run(target, '-c', 'core.editor=true', 'cherry-pick', '--continue')
+            self.assertEqual(flow.git(target, 'show', '-s', '--format=%s'), 'glw-92995 fix 修复业务规则')
+            self.assertFalse((flow.git_dir(target) / 'CHERRY_PICK_HEAD').exists())
+            self.assertEqual(flow.hook({'cwd': str(target), 'tool_input': {'cmd': 'git commit --no-edit'}})
+                             ['hookSpecificOutput']['permissionDecision'], 'deny')
+            self.assertEqual((flow.git_dir(self.repo) / flow.CONTEXT).read_bytes(), source_context)
+            self.assertEqual(flow.branch(self.repo), self.expected)
+            self.assertEqual((self.repo / 'unrelated.txt').read_text(), 'keep me')
+        finally:
+            flow.git(self.repo, 'worktree', 'remove', '--force', str(target))
 
 
 if __name__ == '__main__':

@@ -37,7 +37,15 @@ python SCRIPT audit --repo REPO --base START_REVISION --target HEAD
 - 恢复已授权的既有需求分支时，使用 switch-branch，显式目标必须与绑定一致且本地已存在。脚本拒绝已跟踪文件的未提交改动和进行中的合并/变基/拣选；未跟踪或被忽略的测试证据可原样保留，由 Git 检查实际路径冲突，并禁止覆盖被忽略文件。不新建或重置分支、不猜远端分支、不自动 stash、清理或暂存证据。成功后检查绑定分支；不要求用户手动切分支来绕过 hook。
 - 新建非 Flow 修复：`bind --repo REPO --adhoc --branch bugfix/fix-name-20260916 [--issue glw-92995]`；无真实需求号时省略 issue。脚本使用显式日期，Agent 根据创建当天填写。已有非 Flow 维护分支使用 `--adhoc --existing` 保留当前分支。不能把已绑定 Flow 需求改成 adhoc 来省略编号。
 - 根编排目录不是 Git 仓库时只维护 change.json，不初始化 Git；分别绑定真正的业务/测试/文档仓库。
-- merge、rebase、cherry-pick、revert 等复杂写操作不由普通提交入口处理。若任务明确需要，先形成针对该操作的具体方案；不能为绕过 hook 转入 Python、交互 shell 或临时关闭检查。
+- merge、rebase、cherry-pick、revert 及发布分支操作使用原生 Git，按当前任务授权执行。操作前核对目标仓库、分支、基线、提交范围及未提交改动；已有明确授权直接继续，不增加审批阶段，不要求重新配置 Codex 项目。存在冲突时保留状态，解决后继续；中止前确认本轮冲突解决内容是否需要保留。
+
+## 发布集成与恢复
+
+需求开发沿用上面的绑定入口；发布集成可以汇集多个需求，不绑定单个 change，不套用 feature/bugfix 命名。用户明确指定 release 分支与基线后，可原生创建/切换分支、创建或挂载 worktree；不要改写源需求 change.json 或源 worktree 的绑定。创建 worktree 仍须来自任务授权，不由 hook 放行推导授权。
+
+拣选保留各源提交的需求编号和消息，不为满足当前需求绑定改写历史消息。冲突解决后使用对应 `--continue`；已在合并/拣选/撤销状态中保留原消息也可 `git commit --no-edit`。继续、中止和恢复不要求重新绑定需求。新写修复提交仍使用中文格式：在当前发布目录用 `bind --adhoc --existing [--issue glw-真实编号]` 后经 commit 入口提交；原目录已有不同绑定时，只有已授权转换该目录用途才显式 `--replace`，不为省略需求号转换开发任务。
+
+push 单独遵循用户授权，核对实际源/目标引用和待推送范围；本地拣选授权不包含 push。Hook 不再用旧 feature 绑定阻止 release 推送，也不代替推送授权。发布验收逐项核对源提交、目标结果及冲突处理；普通单需求 audit 不代表多需求发布验收。
 
 ## 提交消息
 
@@ -60,6 +68,6 @@ chore 更新本地配置
 
 ## Codex hook 边界
 
-安装器显式启用 PreToolUse，识别受管项目中的字面量 Git 分支/提交命令并转向公共脚本；普通读取、暂存及未接入项目不受新规则影响。支持工具 cwd/workdir 和 git -C；不是完整 shell 解释器，任意脚本内部、别名和 write_stdin 输入不保证拦截。Agent 仍须遵守上述入口，交付时运行 audit。
+安装器显式启用 PreToolUse，仅将受管项目中的字面量新写 `git commit` 转向公共格式校验入口；实际存在合并/拣选/撤销状态且只使用 `commit --no-edit` 时允许保留原消息。分支导航、worktree、merge/rebase/cherry-pick/revert 及恢复命令不再一律拦截，push 由当前任务授权约束。无法完整解析的参数不扩大成所有 Git 操作拒绝。普通读取、暂存及未接入项目不受新规则影响。支持工具 cwd/workdir 和 git -C；不是完整 shell 解释器或授权引擎，任意脚本内部、别名和 write_stdin 输入不保证拦截。Agent 不得将放行当作授权，Flow 开发仍遵守绑定、命名与提交入口，交付时运行 audit。
 
 Hook 定义需由用户在 Codex `/hooks` 信任；安装不写信任状态、不覆盖其他 hook/GPT-6 guard。未信任时脚本和 Skills 仍可用，但必须如实报告自动拦截未启用。安装/撤销与验证见仓库 `docs/git-conventions.md`。

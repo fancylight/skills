@@ -336,21 +336,22 @@ def hook(payload):
         for separator in (';', '&', '|', '\n', ')'):
             if separator in tail:
                 tail = tail[:tail.index(separator)]
-        write_op = operation in ('commit', 'switch', 'checkout', 'merge', 'rebase', 'cherry-pick', 'revert')
-        write_op |= operation == 'branch' and bool(tail) and not any(t in tail for t in ('--show-current', '--list', '-l', '-a', '-r', '-v', '-vv', '--contains'))
-        write_op |= operation == 'worktree' and bool(tail) and tail[0] in ('add', 'move')
-        if operation == 'worktree' and tail and tail[0] == 'add':
+        # This is a commit-convention guard, not a Git operation authorization
+        # engine. Release integration, branch navigation and recovery are governed
+        # by the task's explicit scope, not a single feature's local binding.
+        if operation == 'commit':
+            preserve_integration_message = False
+            if not uncertain and tail == ['--no-edit']:
+                try:
+                    directory = git_dir(repo)
+                    preserve_integration_message = any((directory / marker).exists()
+                        for marker in ('MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD'))
+                except (ValueError, OSError):
+                    pass
+            if preserve_integration_message:
+                continue
             return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
-                    'permissionDecisionReason': 'Flow Git：新建需求 worktree 使用 flow-git.py create-worktree --repo REPO --change CHANGE_JSON --path NEW_PATH --base origin/main（或明确的本地基线）。新分支从元数据读取，绑定写入新 worktree，不必先绑定源目录。已有分支挂载或其他参数需单独审查；不要让用户手动绕过。'}}
-        if write_op or (uncertain and operation not in ('status', 'diff', 'log', 'show', 'rev-parse', 'fetch')):
-            return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
-                    'permissionDecisionReason': 'Flow Git：先 bind；新建分支用 flow-git.py create-branch，切换已有分支用 switch-branch --repo REPO --branch BRANCH，提交用 commit。切换后 check-branch。复杂 Git 操作需单独审查，不能用交互 shell 或脚本绕过。手动终端提交不受影响。'}}
-        if operation == 'push':
-            try:
-                check_branch(repo)
-            except (ValueError, OSError) as exc:
-                return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
-                        'permissionDecisionReason': 'Flow Git push 前检查失败：' + str(exc)}}
+                    'permissionDecisionReason': 'Flow Git：新写提交使用 flow-git.py commit --repo REPO --message-file FILE 校验编号和中文描述。Flow 开发绑定对应 change；非 Flow 维护按已授权当前分支 bind --adhoc --existing，可指定真实 --issue。发布拣选/合并及其 --continue/--abort 使用原生 Git；已在合并/拣选中保留原消息可用 git commit --no-edit。不要为发布集成伪造需求绑定或关闭 hook。'}}
     return {}
 
 

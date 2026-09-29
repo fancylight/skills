@@ -60,4 +60,4 @@ OpenSpec 报告 blocked 状态时停止。proposal、design、delta specs 和 ta
 可用后，设计才算完成。
 
 
-需求及 Agent Git 操作按 [git-conventions.md](git-conventions.md) 执行：根 change.json 为身份来源，修改前 check-branch，提交用公共脚本并使用中文描述；不安装阻断人工提交的 Git hook。feedback 调查本身不绑定需求，转入 fix-now 写代码时按非 Flow 或明确关联需求绑定。
+需求开发按 [git-conventions.md](git-conventions.md) 执行：根 change.json 为身份来源，修改前 check-branch，新写提交用公共脚本并使用中文描述。发布集成及 Git 恢复按同文档的任务授权规则使用原生 Git，不强套单需求绑定；不安装阻断人工提交的 Git hook。feedback 调查本身不绑定需求，转入 fix-now 写代码时按非 Flow 或明确关联需求绑定。
