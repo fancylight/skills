@@ -5,6 +5,9 @@ description: 在测试实现生命周期独立验证后编排 Flow 集成测试 
 
 # Codex Flow 集成测试编排
 
+本阶段只读盘点、延期和根文件保存按 core [root-artifacts.md](../flow-codex-core/references/root-artifacts.md)；只读入口不提交，写入/交付阶段只保存本次相关产物。
+
+
 进入本技能先按 `../flow-codex-core/references/test-observation.md` 记录阶段 `preparation`；阶段切换、暂停、恢复与交付由 Agent 调用计时入口，运行细分由 runner 生成。计时异常只警告，不阻断测试。
 
 
@@ -65,6 +68,8 @@ v2 `RUN_ONCE` 由认证后的 `system-test.ps1` 按 schema 分派到 `run-resolv
 2. runner 返回后，只有 ceiling=`result` 才运行 `flow-codex-test-verify result`，传入当前 manifest、业务/测试 revision
    和原始报告路径；仅为 `execution` 时保留 evidence 并输出 `next: STOP_AWAIT_USER_AUTHORIZATION`。
 3. result PASS 才勾选 task 的“集成测试执行 PASS”，写入结果模板并输出：
+
+   当且仅当本需求全部业务 spec 已完成、所需集成测试的最终 result verify PASS、完成检查清单满足当前交付范围时，使用 core 的 `assets/scripts/flow-task-status.py set --task <task.md> --status completed --expect in_progress`，再 `check --status completed`；只完成一轮局部测试时保持 `in_progress`。写入后按 platform.md 核对关联对话的建议分区。
 
 ```text
 [INTEGRATION_TEST_RESULT] PASS

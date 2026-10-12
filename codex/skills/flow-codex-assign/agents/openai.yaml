@@ -1,4 +1,4 @@
 interface:
   display_name: "Flow 派发"
-  short_description: "通过 Codex 子 agents 派发 Flow specs"
-  default_prompt: "通过 Codex 子 agents 安全派发选中的 Flow change。"
+  short_description: "按依赖实施 Flow specs，默认当前对话串行完成"
+  default_prompt: "使用 $flow-codex-assign 开始实施选中的 Flow specs；仅用户明确授权时才委派。"

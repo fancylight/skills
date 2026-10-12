@@ -212,3 +212,23 @@ $repair|ConvertTo-Json -Depth 6|Set-Content $repairPath -Encoding utf8
 Assert-Controller { & $entry resume -StatePath $slice.state -RepairPath $repairPath } $true 'review-selected-slice' 'candidate-accepted-from-target-worktree'
 $moved=Get-Content $slice.state -Raw|ConvertFrom-Json
 if($moved.execution.repositoryBindingPending -or $moved.execution.binding.test -ne (Invoke-Git $testTarget @('rev-parse','HEAD')|Select-Object -First 1).Trim() -or $moved.execution.key -eq $beforeMove.execution.key){throw 'target binding/evidence invalidation incomplete'}
+
+# Archive only the root documentation/state, preserving service repos and immutable evidence.
+$archivedRoot = Join-Path $root 'changes/archive/slice-change'
+[void][IO.Directory]::CreateDirectory($archivedRoot)
+$archivedState = Join-Path $archivedRoot 'automation-state.yaml'
+Copy-Item -LiteralPath $slice.state -Destination $archivedState
+$sourceEvidence = Get-FlowArtifactPath $slice.state evidence
+$archivedEvidence = Get-FlowArtifactPath $archivedState evidence
+[void][IO.Directory]::CreateDirectory((Split-Path -Parent $archivedEvidence))
+Copy-Item -LiteralPath $sourceEvidence -Destination $archivedEvidence -Recurse
+$hiddenEvidence = "$sourceEvidence-hidden"
+Move-Item -LiteralPath $sourceEvidence -Destination $hiddenEvidence
+try {
+    $stateHash = (Get-FileHash $archivedState).Hash
+    $summary = (& $controller execution -Action status -StatePath $archivedState | Out-String) | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or $summary.deadlineUtc -ne $moved.execution.deadlineUtc -or (Get-FileHash $archivedState).Hash -ne $stateHash) { throw 'Archive observation changed budget/state or failed' }
+    $record = Get-FlowDisplayedEvidence $archivedState $moved.runs[0].evidence
+    if (-not (Test-Path -LiteralPath $record.archive) -or (Get-FileHash $record.archive).Hash.ToLowerInvariant() -ne $moved.runs[0].evidence.sha256) { throw 'Archived runner evidence no longer verifies' }
+} finally { Move-Item -LiteralPath $hiddenEvidence -Destination $sourceEvidence }
+Write-Output '[CONTROLLER_ARCHIVE_LAYOUT_TEST] PASS'

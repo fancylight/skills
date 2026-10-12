@@ -1,9 +1,12 @@
 ---
 name: flow-codex-test-report
-description: 在审核、冒烟和可恢复提交完成后记录 st-api 集成测试 spec，并经报告租约更新根 task。不得以 local-only 标记可发布完成。
+description: 审核、静态校验和提交后记录 st-api 实现，串行更新根 task；不表示运行通过。
 ---
 
 # Codex Flow 集成测试汇报
+
+本阶段只读盘点、延期和根文件保存按 core [root-artifacts.md](../flow-codex-core/references/root-artifacts.md)；只读入口不提交，写入/交付阶段只保存本次相关产物。
+
 
 进入本技能先按 `../flow-codex-core/references/test-observation.md` 记录阶段 `delivery`；阶段切换、暂停、恢复与交付由 Agent 调用计时入口，运行细分由 runner 生成。计时异常只警告，不阻断测试。
 
@@ -13,13 +16,13 @@ description: 在审核、冒烟和可恢复提交完成后记录 st-api 集成�
 
 正式测试先读取 `../flow-codex-core/references/test-execution-cycle.md`。已接入 execution 的需求使用 `flow-test.ps1 status`，按其 prepare/advance/resume 路径推进；以下旧 next/租约步骤仅用于尚未接入的需求。允许已审核的最小切片先正式运行，其余场景保持未验证；同一对话继续，不新增用户阶段。
 
-需求命名、分支与提交遵循 `../flow-codex-core/references/git-conventions.md`；已有需求读取根 change.json；实际写入 Git 仓库前按该规则绑定并校验，提交使用公共脚本，中文描述贯穿业务、文档和测试。
+Git写操作按 [git-conventions.md](../flow-codex-core/references/git-conventions.md)；只读任务不绑定或切换工作区。
 
 质量要求：读取 ../flow-codex-core/assets/templates/engineering-quality.md 的「测试与排障、文档与汇报」。沿用现有结果与授权机制，不增加阶段。
 
-读取 core platform、checkpoints、`../flow-codex-core/references/test-controller.md`、task template 和 task-update-rules。
+读取 core platform、`../flow-codex-core/references/test-controller.md`、task template 和 task-update-rules；仅已授权委派读取 checkpoints。
 
-要求 REPORT_LEASE_GRANTED、root_path、change_name、spec_id、commit_hash、进度文件和静态实现校验摘要。只有 review PASS、
+要求 root_path、change_name、spec_id、commit_hash、进度文件和静态实现校验摘要；只有委派模式要求 REPORT_LEASE_GRANTED，单对话当前执行者串行回写。只有 review/self PASS、
 静态实现校验 PASS 且 commit 可恢复才可标记测试代码完成；local-only 必须有用户 waiver，记录为临时诊断，不能成为
 implementation PASS 或发布依据。
 

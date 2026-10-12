@@ -95,9 +95,9 @@ inline_agents:
 
 ---
 
-## 2. tasks.md 元数据头
+## 2. task.md 元数据头
 
-位于 `.flow/changes/{change-name}/tasks.md`，Markdown YAML frontmatter。
+位于 `.flow/changes/{change-name}/task.md`，Markdown YAML frontmatter。
 
 ```yaml
 ---
@@ -113,6 +113,8 @@ updated: string             # 必填。ISO-8601 日期
 archived: string            # 可选。归档时填写
 ---
 ```
+
+根需求状态按 `planning → in_progress → completed → archived` 推进。首个 spec 实际开始实施时进入 `in_progress`；所有交付门禁通过后进入 `completed`；目录归档完成后进入 `archived` 并填写 `archived` 日期。已完成范围重开可从 `completed` 返回 `in_progress`。每次转换更新 `updated`，Codex 侧栏分区不反向改变此字段。
 
 ### 正文格式
 
@@ -690,6 +692,7 @@ Harness 认证产物为结构化 JSON，至少包含 `schemaVersion`、`result=P
 
 ```yaml
 schemaVersion: 1
+artifactLayout: 2 # 可选；缺省1按旧辅助产物布局读取，新初始化为2
 changeName: string
 phase: TEST_DESIGN_DRAFT | TEST_DESIGN_VERIFIED | TEST_IMPLEMENTING | TEST_IMPLEMENTED |
   TEST_IMPLEMENTATION_VERIFIED | TEST_ENVIRONMENT_VERIFIED | TEST_EXECUTING |
@@ -924,3 +927,9 @@ manifest 可选 `nonBuildInputs` 为精确内容的构建影响审核记录：re
 根 change 的 `test-timeline.jsonl` 是观测日志，不是 controller 状态：schemaVersion=1，eventId、cycleId、parentCycleId、UTC at、action、stage、reason、reference、intervention、outcome、sessionId。事件追加、重复 eventId 幂等；损坏尾行保留并报告缺失。部分交付可 resume 原周期，完整完成或取消后新范围使用显式新周期。计时不重置执行预算，不授予权限、不影响 PASS。
 
 runner 的可选 `businessMetrics` 来源于测试适配器实际断言埋点，事件包含 kind=assertion、scenarioId、UTC at；controller 仅收录当前选中场景。缺失埋点时未知，不从 suite 启动时间推导。计时、运行摘要及业务验收分别保留责任边界。
+
+## Codex 根产物与辅助布局
+
+根目录无需Git；实际需求目录可在根/服务worktree中，记录真实路径与版本，身份不重复创建。正式扩展在概要设计说明用途与权威；design/、delivery/、records/、evidence/按需要创建，既有database/release-sql/progress兼容。原始报告使用既有索引，.runtime/不进入正式提交。用户明确先编码后补文档在既有记录保留授权、待补及收尾，不增加task状态，不伪造设计通过。
+
+controller的artifactLayout缺省1兼容旧位置；新初始化2保留automation-state.yaml，辅助备份/锁在.runtime/controller/、临时输入/运行输出在.runtime/runs/，正式不可变执行证据在evidence/execution/，生成摘要在records/。路径由公共解析器提供，旧state不自动迁移，不手改签名/预算/指纹。归档和目录变化须保证正式证据可访问，不能因文件多而删除有效证据。

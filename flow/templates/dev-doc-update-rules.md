@@ -85,3 +85,7 @@ POST requestBody 须用 jsonSchema 模式（`type: application/json` + `paramete
 - 把 §4.3 写成测试类名、本机地址或本地启动说明
 - 把 §4.1「服务名称」写成 git 仓库名
 - 类名/方法名堆砌、本地相对路径作为正文依赖
+
+## Codex 接口及存储收敛
+
+接口按core apifox-contracts.md维护：design已同步的沿原ID收敛本需求块并回读，正常流程不等到report才首次录入。同需求原位修订、新需求新增变更块保留既有说明。根§4.2与适用根表设计及最终发布SQL一致；新存储变化由根修订契约，不把实际实现当成已批准业务。

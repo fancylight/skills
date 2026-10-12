@@ -5,9 +5,9 @@ description: 在验证和集成测试后归档已完成的 Flow 需求。用户�
 
 # Codex Flow 归档
 
-需求命名、分支与提交遵循 `../flow-codex-core/references/git-conventions.md`；已有需求读取根 change.json；实际写入 Git 仓库前按该规则绑定并校验，提交使用公共脚本，中文描述贯穿业务、文档和测试。
+Git写操作按 [git-conventions.md](../flow-codex-core/references/git-conventions.md)；只读任务不绑定或切换工作区。
 
-读取 `../flow-codex-core/references/platform.md` 与
+按 core [root-artifacts.md](../flow-codex-core/references/root-artifacts.md) 从实际工作区接手并串行归档；可接收多个明确需求，不从聊天未归档推断完成。读取 platform.md 对话分区节与
 `../flow-codex-core/assets/templates/verify-checklist.md`。
 
 ## 前置
@@ -18,7 +18,10 @@ description: 在验证和集成测试后归档已完成的 Flow 需求。用户�
   一致；用户明示跳过只允许不需要集成测试的 change，不得将 standalone runner PASS 视为替代
 - 集成测试状态中的 authorization ceiling 必须至少为 `result`；任何越级执行、scope violation、stale agent 恢复或
   `MAX_REJECT_ROUNDS` 后未经用户授权的 fingerprint 重置均阻断归档
-- 确认期望分支干净；分支不匹配或脏 worktree 时停止，不要静默 checkout
-- 若概要设计存在 `kb_action: 待沉淀` 且未执行 `flow-codex-kb` change 入口，**WARN** 并提示用户是否先沉淀 KB
+- 核对期望分支和工作区；当前需求明确未保存产物先按阶段保存规则处理，分支不匹配或未知改动时停止归档，不静默 checkout
+- KB启用且 review_on_archive=true 时核对概要设计的知识沉淀处理；候选应有写入引用、无需理由或用户同意的保留待办。批量候选按功能域合并具体diff；已有授权复用，未知不能默认为已处理。
+- 归档前用 core 的 `assets/scripts/flow-task-status.py check --task <根 task.md> --status completed` 核对权威状态；仅在用户明确批准免集成测试、其它完成条件与 release verify 均满足时，才可先从 `in_progress` 设置 `completed` 并复核。不得从 `planning` 跳级归档。
 
-归档根需求和匹配的服务 OpenSpec changes，然后报告最终路径和提交状态。
+归档根需求和匹配的服务 OpenSpec changes。根目录移到 archive 后，调用 `flow-task-status.py set --task <归档后 task.md> --status archived --expect completed`，确认 `archived`、`updated` 日期及目标路径均正确；任一步失败时报告未完成并保留可恢复的真实状态，不宣称归档成功。状态更新后按 platform.md 同步关联对话分区；分区失败不改变归档结论。最后报告最终路径和提交状态。
+
+归档前后按 root-artifacts.md 盘点并保存当前需求；移动后更新同需求 Git 绑定再提交。既有日期后缀目录可读取，新归档保留 change_name，冲突不覆盖。各需求单独报告路径、提交、KB处理和失败项。默认不归档聊天或删除 worktree；明确要求清理时先验证长期保留材料、证据、提交及运行资源。

@@ -167,7 +167,7 @@ else {
     [void][System.Management.Automation.Language.Parser]::ParseFile($javaChecker,[ref]$null,[ref]$javaParseErrors)
     if ($javaParseErrors.Count -gt 0) { $errors += 'PowerShell parse error in Java style checker' }
 }
-@('validate-test-artifacts.ps1', 'test-scope-guard.ps1', 'resolve-test-environment.ps1', 'validate-test-environment.ps1', 'migrate-test-environment-manifest.ps1') | ForEach-Object {
+@('validate-test-artifacts.ps1', 'test-scope-guard.ps1', 'resolve-test-environment.ps1', 'validate-test-environment.ps1', 'migrate-test-environment-manifest.ps1', 'flow-artifact-paths.ps1') | ForEach-Object {
     $scriptPath = Join-Path $sharedScriptsDir $_
     if (-not (Test-Path -LiteralPath $scriptPath)) {
         $errors += "Missing integration-test guard script: $scriptPath"
@@ -351,7 +351,12 @@ $workflowMarkers = @(
 )
 $workflowMarkers | ForEach-Object {
     $path = Join-Path $skillsDir $_.File
-    if (-not (Test-Path -LiteralPath $path) -or (Get-Content -LiteralPath $path -Raw -Encoding utf8) -notmatch [regex]::Escape($_.Marker)) {
+    $contractText = if (Test-Path -LiteralPath $path) { Get-Content -LiteralPath $path -Raw -Encoding utf8 } else { '' }
+    if ($_.File -eq 'flow-codex-test-design\SKILL.md' -and $contractText.Contains('references/design-workflow.md')) {
+        $detail = Join-Path $skillsDir 'flow-codex-test-design/references/design-workflow.md'
+        if (Test-Path -LiteralPath $detail) { $contractText += Get-Content -LiteralPath $detail -Raw -Encoding utf8 }
+    }
+    if (-not (Test-Path -LiteralPath $path) -or $contractText -notmatch [regex]::Escape($_.Marker)) {
         $label = if ($_.File -match '(?i)flow-codex-(design|verify|review)') { 'domain' } else { 'integration-test' }
         $errors += "Missing $label lifecycle marker '$($_.Marker)' in $($_.File)"
     }

@@ -32,6 +32,8 @@
 
 已授权的新需求 worktree 使用 `flow-git.py create-worktree --repo REPO --change CHANGE_JSON --path NEW_PATH --base origin/main`，也支持明确的本地基线。脚本从需求元数据取分支，在新工作目录写入独立绑定，不切换或重新绑定源目录。重复路径、重名分支、无效基线会被拒绝；不自动拉取、覆盖或设置 upstream。
 
+Flow 默认使用幂等 `prepare-worktree`：服务首次更新 origin/main 后创建，同仓 specs 和后续阶段复用同一需求工作区，不重置源分支或已有修改。根 Git 可选；根工作区追加 `--root-documents` 并使用真实仓库相对路径。归档移动元数据后用 `relocate-binding` 更新同一需求的引用；回收仍须明确请求及完整保留交付。
+
 发布集成按任务授权使用原生 Git 创建/切换 release、创建或挂载 worktree、拣选与处理冲突，无须绑定单个 Flow 需求或关闭 Hook。Hook 只强制新写 commit 使用格式校验入口，不再全面拦截分支、集成、恢复及推送；放行不是授权。拣选沿用源提交编号与消息，继续/中止不会被旧需求绑定卡住。进行中的合并/拣选/撤销允许 `git commit --no-edit` 保留原消息；新写发布修复用已授权当前分支的 adhoc 绑定及 commit 入口。push 仍需用户授权，禁止把本地集成授权扩大为发布。
 
 ```powershell

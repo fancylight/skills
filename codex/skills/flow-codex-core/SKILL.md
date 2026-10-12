@@ -1,30 +1,20 @@
 ---
 name: flow-codex-core
-description: Codex Flow 适配层的内部公共资源和平台规则。仅在其他 flow-codex skill 引用时读取，不作为面向用户的流程入口。
+description: Flow 内部规则、模板和脚本索引；仅由相关 skill 按需读取。
 ---
 
 # Flow Codex 公共资源
 
-这是 Codex 适配层的公共资源库。
+本技能提供资源索引，不是业务流程入口。模板在 assets/templates/，公共脚本在 assets/scripts/；按当前任务读取。
 
-## 必读引用
+| 本次操作 | 读取资源 |
+|---|---|
+| 创建身份、Git工作区或提交 | references/git-conventions.md |
+| 根产物、延期实施、阶段保存、接手/回收 | references/root-artifacts.md |
+| 新增/修改接口文档 | references/apifox-contracts.md |
+| 需求实施、原范围修复、交付 | references/delivery.md；关键预期按 first-delivery.md |
+| 已授权多 agent 派发/审核/汇报 | references/checkpoints.md；当前项目必须允许委派 |
+| 正式集成测试状态操作 | references/test-controller.md、test-execution-cycle.md |
+| 浏览器工作或侧栏关联 | references/platform.md 对应节；不启动 feedback |
 
-- 执行任何公开 `flow-codex-*` skill 前，读取 `references/platform.md`。
-- 派发、编码、审核或汇报时，读取 `references/checkpoints.md`。
-- 执行任一集成测试 skill 或持续 Goal 时，读取 `references/test-controller.md`。
-- 从 `assets/templates/` 加载模板。所有路径均相对于当前 skill 目录。
-
-## 按任务加载
-
-- 任意阶段的浏览器工作：读取 `../flow-codex-sites/SKILL.md`，按平台与操作加载个人手册，不启动 feedback 流程。
-
-- 需求命名、分支及提交：读取 `references/git-conventions.md`，使用 `assets/scripts/flow-git.py`；仅 Codex 接线，不安装 Git hook。
-
-- 需求实施、原范围修复及交付收尾：读取 `references/delivery.md`；不应用于 feedback。
-- 执行已有集成用例：读取 `references/test-execution.md`；正式 controller 约束保留。
-- `flow-codex-check` 只读核对当前交付，不要求先补走 checkpoints 中的派发/汇报。
-
-## 平台规则
-
-不要调用 Claude 专属命令语法，也不要依赖用户主目录下的命令目录。公开 skills 使用自身说明和
-当前同级 core skill。
+只读校验不要求补造派发/汇报历史；feedback 的独立规则不受 change 交付入口影响。平台特有约束见 references/platform.md，已有明确授权优先，不能由流程名称推导委派/发布权限。

@@ -71,7 +71,7 @@
 
 1. 编辑 `codex/skills/<name>/SKILL.md`（及 `references/`、`agents/openai.yaml`）
 2. 运行 `codex/validate.ps1`，确保无 ERROR
-3. 本地 `codex/install.ps1` 安装到 `~/.agents/skills` 做冒烟
+3. `codex/install.ps1 -TargetDir <临时目录>` 生成安装副本并验证引用/功能；先跑安装回滚回归，必要项通过后才更新全局目录，并核对备份及包一致性
 4. 更新 [CHANGELOG.md](./CHANGELOG.md)
 5. 若涉及用户可见行为，更新 [README.md](./README.md) 或 [AGENTS.md](./AGENTS.md)
 

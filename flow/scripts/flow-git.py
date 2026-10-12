@@ -34,7 +34,7 @@ def write(path, data):
 
 
 def git(repo, *args):
-    result = subprocess.run(['git', '-C', str(repo), *args], capture_output=True,
+    result = subprocess.run(['git', '-c', 'core.longpaths=true', '-C', str(repo), *args], capture_output=True,
                             encoding='utf-8', errors='replace')
     require(result.returncode == 0, result.stderr.strip() or result.stdout.strip())
     return result.stdout.strip()
@@ -68,7 +68,10 @@ def metadata(path):
     require(data.get('version') == 1, '不支持的 change.json 版本。')
     require(data.get('requirement_id') == issue(data.get('requirement_id', '')), '编号必须小写。')
     require(HAN.search(data.get('title', '')), '需求标题必须含中文。')
-    require(path.name == 'change.json' and path.parent.name == data['change_name'], '需求目录与元数据不一致。')
+    archived = (path.parent.parent.name == 'archive' and path.parent.parent.parent.name == 'changes' and
+                re.fullmatch(re.escape(data['change_name']) + r'(?:-[0-9]{8})?', path.parent.name))
+    require(path.name == 'change.json' and (path.parent.name == data['change_name'] or archived),
+            '需求目录与元数据不一致。')
     if not data.get('legacy'):
         require(SLUG.fullmatch(data['slug']), '英文短名必须为 kebab-case。')
         expected = data['slug'] + '-' + date(data['delivery_date'])
@@ -243,6 +246,70 @@ def switch_branch(args):
     return {'branch': branch(args.repo)}
 
 
+def relocate_binding(args):
+    """Repoint an existing binding after moving this requirement's documents."""
+    data = metadata(args.change)
+    stored = read(git_dir(args.repo) / CONTEXT)
+    require(stored.get('kind') == 'flow' and stored.get('requirement_id') == data['requirement_id'] and
+            stored.get('legacy_root_branch', stored.get('branch')) == data['branch'],
+            '只允许更新同一需求的文档路径；不能切换需求或分支。')
+    stored['change_file'] = str(Path(args.change).resolve())
+    save_context(args.repo, stored, replace=True)
+    return check_branch(args.repo)
+
+
+def prepare_worktree(args):
+    """Reuse this requirement's checkout; fetch main only for a new checkout."""
+    data = metadata(args.change)
+    expected = 'refs/heads/' + data['branch']
+    entries = git(args.repo, 'worktree', 'list', '--porcelain', '-z').split('\0\0')
+    for entry in entries:
+        values = dict(line.split(' ', 1) for line in entry.split('\0') if ' ' in line)
+        if not values.get('worktree'):
+            continue
+        target = Path(values['worktree']).resolve()
+        if values.get('branch') != expected:
+            if not data.get('legacy'):
+                continue
+            try:
+                ctx = check_branch(target)
+            except (ValueError, OSError):
+                continue
+            if not ctx.get('legacy_root_branch') or ctx.get('requirement_id') != data['requirement_id']:
+                continue
+        else:
+            ctx = check_branch(target)
+        require(ctx.get('kind') == 'flow' and ctx.get('requirement_id') == data['requirement_id'] and
+                metadata(ctx['change_file']) == data, '已有分支工作区未绑定同一需求，不能自动接管。')
+        return dict(path=str(target), branch=ctx['branch'], reused=True,
+                    revision=git(target, 'rev-parse', 'HEAD'), change_file=ctx['change_file'])
+    target = Path(args.path).resolve()
+    require(not target.exists(), '目标路径已存在且不是本需求工作区，不覆盖。')
+    require(not git(args.repo, 'branch', '--list', data['branch']), '需求分支已存在但没有可复用工作区。')
+    identity_relative = None
+    if args.root_documents:
+        top = Path(git(args.repo, 'rev-parse', '--show-toplevel')).resolve()
+        try:
+            identity_relative = Path(args.change).resolve().relative_to(top)
+        except ValueError:
+            raise ValueError('根文档身份文件必须属于根 Git 仓库。')
+    if args.base in ('origin/main', 'refs/remotes/origin/main'):
+        git(args.repo, 'fetch', '--no-tags', 'origin', 'refs/heads/main:refs/remotes/origin/main')
+        args.base = 'refs/remotes/origin/main'
+    result = create_worktree(args)
+    if identity_relative is not None:
+        identity = target / identity_relative
+        if identity.exists():
+            require(metadata(identity) == data, '目标工作区已有不同需求身份；保留现场。')
+        else:
+            write(identity, data)
+        relocate_binding(argparse.Namespace(repo=target, change=identity))
+        result['change_file'] = str(identity)
+    else:
+        result['change_file'] = str(Path(args.change).resolve())
+    return dict(result, reused=False)
+
+
 def commit(args):
     ctx = check_branch(args.repo)
     message = Path(args.message_file).read_text(encoding='utf-8-sig')
@@ -373,16 +440,21 @@ def parser():
         b.add_argument('--' + name)
     for name in ('existing', 'replace'):
         b.add_argument('--' + name, action='store_true')
-    for action in ('check-branch', 'check-commit', 'commit', 'create-branch', 'create-worktree', 'switch-branch', 'audit'):
+    for action in ('check-branch', 'check-commit', 'commit', 'create-branch', 'create-worktree',
+                   'prepare-worktree', 'relocate-binding', 'switch-branch', 'audit'):
         cmd = sub.add_parser(action)
         cmd.add_argument('--repo', required=True)
         if action in ('check-commit', 'commit'):
             cmd.add_argument('--message-file', required=True)
         if action == 'create-branch':
             cmd.add_argument('--base', required=True, help='Existing local branch, e.g. main; no inferred base')
-        if action == 'create-worktree':
+        if action in ('create-worktree', 'prepare-worktree'):
             for name in ('change', 'path', 'base'):
                 cmd.add_argument('--' + name, required=True)
+        if action == 'prepare-worktree':
+            cmd.add_argument('--root-documents', action='store_true')
+        if action == 'relocate-binding':
+            cmd.add_argument('--change', required=True)
         if action == 'switch-branch':
             cmd.add_argument('--branch', required=True, help='Existing local branch matching the bound requirement')
         if action == 'audit':
@@ -406,6 +478,7 @@ def main():
         else:
             result = {'init': initialize, 'adopt': adopt, 'bind': bind, 'commit': commit,
                       'create-branch': create_branch, 'create-worktree': create_worktree,
+                      'prepare-worktree': prepare_worktree, 'relocate-binding': relocate_binding,
                       'switch-branch': switch_branch, 'audit': audit}[args.action](args)
         print(json.dumps(result, ensure_ascii=False))
         return 1 if args.action == 'audit' and result['agent_fail'] else 0

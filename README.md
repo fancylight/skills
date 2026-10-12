@@ -185,6 +185,8 @@ cd path/to/skills
 
 安装后重启对应宿主，在业务项目根目录使用 flow skills。
 
+Codex 安装先生成并校验完整临时包，再核对现有受管目录清单、备份及更新；失败恢复本轮目录。未知同前缀目录保留并报告，受管目录中存在未知或定制内容则停止替换。已有安装没有清单时用 `-ExpectedTargetDir <已核对的旧安装包>` 提供可信基线，不能拿新包覆盖旧内容来绕过检查。`-WhatIf` 只生成候选与更新计划，`-BackupDir` 可指定新的备份目录。默认不安装 hook 或修改 Codex 配置；回归入口为 `codex/tests/test-transactional-install.ps1 -EvidenceDir <临时证据目录>`。
+
 ---
 
 ## 典型流程（Codex）
@@ -261,3 +263,7 @@ GPT-6 与 GPT-5.6 Sol 共用规则，模型效果以真实回放为准；未运�
 各测试技能从首次 design 开始维护追加式 `test-timeline.jsonl`，用 `flow-test.ps1 timeline` 的 enter/pause/resume/finish/summary 记录阶段和原因。脚本统计总墙钟耗时、阶段往返、等待与用户介入；未知间隔如实标注，计时失败不阻断测试。实际断言埋点缺失时不推测首次断言时间。计时与30分钟执行硬预算独立，暂停和重启不能延长预算。
 
 范围错误拒绝对应动作；参数、绑定及已授权环境修复后继续，不把所有错误变成用户审批。无关业务仓文件原样保留，经精确内容和构建影响审核排除；真正源码或配置漂移仍须解决。用每批实际覆盖、耗时和介入原因评价改进，不把框架回归当业务验收。详见 [观测与执行约定](codex/skills/flow-codex-core/references/test-observation.md)。
+
+## Codex 需求工作区与阶段交付
+
+服务首次准备从origin/main更新后创建需求worktree，同仓spec共用、续作复用；根Git可选，实际目录可不同于编排根。规则按相关skill按需加载，单对话自行实现和根文档收尾，不使用委派专用限制。根表设计/DDL和Apifox在普通设计交付中完成；明确先编码授权可延期，正式完成前补齐。正式扩展登记用途，运行辅助进.runtime；阶段检查只提交本次产物。新对话按需求文件接手归档并处理KB候选，worktree按需回收。详细规则在已安装core references/root-artifacts.md与apifox-contracts.md。

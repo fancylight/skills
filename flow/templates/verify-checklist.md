@@ -260,7 +260,7 @@ domain_model_sha256: <validator 输出的 sha256>
 **仅 `verify_mode=design` 时执行。** 只读；不读取产品 PDF 全文做语义比对；不编辑产物。
 
 读取 `.flow/changes/{change}/概要设计.md`、`开发文档.md`；对每个 task spec-id 读取对应服务 `openspec/changes/{spec-id}/design.md` 与 `specs/**/*.md`。
-读取根 `.flow/config.yaml` 解析 `apifox_required`（默认 false）。
+Codex 的新增/修改接口在正常 design 门禁前必须同步并回读；仅显式授权延期转直接实施路径。旧 Claude 流程仍读取根 `.flow/config.yaml` 的 `apifox_required`（默认 false）。
 
 ### E.0 可比对字段（E.3 用）
 
@@ -277,7 +277,7 @@ domain_model_sha256: <validator 输出的 sha256>
 
 | ID | 级别 | 检查项 | 说明 |
 |----|------|--------|------|
-| E.1 | WARN/ERROR | 新增/修改 REST 接口 Apifox 待录入 | §3.2.4 中「变更类型」为新增/修改的行，Apifox 列为「待录入」「待补充」或空 → WARN；根 config `apifox_required: true` 时升 **ERROR** |
+| E.1 | ERROR（Codex）/WARN（旧 Claude） | 新增/修改 REST 接口 Apifox 待录入 | §3.2.4 中「变更类型」为新增/修改的行，Apifox 列为「待录入」「待补充」或空 → Codex **ERROR**；旧 Claude 按 `apifox_required` 决定 WARN/ERROR |
 
 ### E.2 接口表范围
 
@@ -309,7 +309,13 @@ domain_model_sha256: <validator 输出的 sha256>
 |----|------|--------|------|
 | E.6 | ERROR | 裁决与 OpenSpec 不一致 | 存在 `## 歧义裁决` 时，「裁决」列表述须在对应 OpenSpec 或概要设计验收标准中可找到一致表述；与 C.2.3 互补，C.2.3 已 ERROR 时不重复报 E.6 |
 
-### E.7 检测方法
+### E.7 根存储与接口交付
+
+- design模式：本次新增/修改持久化结构时，根存储设计须明确字段类型、默认值、约束、索引和兼容；约定独立表设计缺失或交服务补设计为ERROR。开发文档§4.2有适用DDL，与根表设计和服务契约语义一致，缺失或确证矛盾为ERROR。不同SQL写法先比对语义，不以纯文本差异自动报错误。
+- design模式：本次接口新增/修改须有实际Apifox同步和回读依据，普通实施不能以待录入代替；工具失败明确阻断。明确先编码后补文档时由入口转直接路径，不输出design PASS。
+- full/release模式：适用设计、DDL、接口延期须已补齐；文件必要性、归属和保存按root-artifacts.md核对。结构通过不证明实施、发布或语义正确。
+
+### E.8 检测方法
 
 - **只读**；不得自动编辑/修复产物
 - 不读取产品 PDF 全文

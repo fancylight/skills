@@ -5,7 +5,10 @@ description: 将唯一一个已分配的 Flow spec 加载到服务执行 agent �
 
 # Codex Flow 接收任务
 
-需求命名、分支与提交遵循 `../flow-codex-core/references/git-conventions.md`；已有需求读取根 change.json；实际写入 Git 仓库前按该规则绑定并校验，提交使用公共脚本，中文描述贯穿业务、文档和测试。
+本阶段只读盘点、延期和根文件保存按 core [root-artifacts.md](../flow-codex-core/references/root-artifacts.md)；只读入口不提交，写入/交付阶段只保存本次相关产物。
+
+
+Git写操作按 [git-conventions.md](../flow-codex-core/references/git-conventions.md)；只读任务不绑定或切换工作区。
 
 读取 `../flow-codex-core/references/platform.md`。
 
@@ -25,3 +28,5 @@ description: 将唯一一个已分配的 Flow spec 加载到服务执行 agent �
 5. 向进度文件追加 `[RECEIVE] complete`，并概述已接收范围。
 
 遇到产物缺失、分配歧义、分支不匹配或 OpenSpec 指令阻断时停止。
+
+实际服务路径从需求工作区与 git-conventions.md 核对；接收不重新创建已有 worktree，也不自动重置 main。

@@ -3,7 +3,7 @@
 function Save-ExecutionEvidence([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { Stop-Controller 'ERROR_EVIDENCE' "Missing evidence: $Path" }
     $hash = Get-FileHashValue $Path
-    $dir = Join-Path (Split-Path -Parent $StatePath) 'execution-evidence'
+    $dir = Get-FlowArtifactPath -StatePath $StatePath -Kind evidence -State $state -Ensure
     [void](New-Item -ItemType Directory -Force -Path $dir)
     $target = Join-Path $dir $hash
     if (Test-Path -LiteralPath $target) {
@@ -157,13 +157,13 @@ function Get-ExecutionSummary($State) {
         $verified = @($cycle.resultReviews | Where-Object { $_.runId -eq $last.runId }).Count -gt 0
         $result = if ($null -eq $last) { 'PENDING' } elseif ($last.result -ne 'pass') { 'FAIL' } elseif (-not $verified) { 'AWAITING_REVIEW' } else { 'PASS' }
         if ($drift -and $last) { $result='STALE' }
-        [pscustomobject]@{ id=$id; result=$result; evidence=$last.evidence }
+        [pscustomobject]@{ id=$id; result=$result; evidence=(Get-FlowDisplayedEvidence $StatePath $last.evidence) }
     })
     if($development -and -not $development.accepted){$drift=$true; foreach($row in $rows){$row.result='STALE'}}
     $complete=($rows.Count -gt 0 -and @($rows | Where-Object { $_.result -ne 'PASS' }).Count -eq 0)
     $selectedComplete=(@($cycle.selected).Count -gt 0 -and @($rows | Where-Object { $_.id -in @($cycle.selected) -and $_.result -ne 'PASS' }).Count -eq 0)
     $selectionHash=(Get-StringHash (@($cycle.selected | Sort-Object) -join ',')).Substring(0,12)
-    $inputRoot=Join-Path (Split-Path -Parent $StatePath) 'execution-evidence'
+    $inputRoot=Get-FlowArtifactPath -StatePath $StatePath -Kind inputs -State $State
     [pscustomobject]@{
         development=$development; designBinding=$designCurrent
         designReviewInputPath=$(if($designCurrent){Join-Path $inputRoot "design-$($designCurrent.key)-$($designCurrent.test).json"}else{$null})
@@ -173,10 +173,10 @@ function Get-ExecutionSummary($State) {
         binding=$cycle.binding; bindingKey=$cycle.key; candidateDrift=$drift; selected=$cycle.selected; scenarios=$rows
         reviewInputPath=(Join-Path $inputRoot "review-$($cycle.key)-$selectionHash.json")
         repairInputPath=(Join-Path $inputRoot "repair-$($cycle.key).json")
-        pendingResultReviews=@($State.runs | Where-Object { $_.executionKey -eq $cycle.key -and $_.result -eq 'pass' } | Where-Object { $id=$_.runId; @($cycle.resultReviews | Where-Object { $_.runId -eq $id }).Count -eq 0 } | ForEach-Object { [pscustomobject]@{runId=$_.runId;path=(Join-Path $inputRoot "result-$($_.runId).json");evidence=$_.evidence.archive} })
+        pendingResultReviews=@($State.runs | Where-Object { $_.executionKey -eq $cycle.key -and $_.result -eq 'pass' } | Where-Object { $id=$_.runId; @($cycle.resultReviews | Where-Object { $_.runId -eq $id }).Count -eq 0 } | ForEach-Object { [pscustomobject]@{runId=$_.runId;path=(Join-Path $inputRoot "result-$($_.runId).json");evidence=(Resolve-FlowEvidencePath $StatePath $_.evidence.archive)} })
         complete=$complete
         activeRun=$State.activeRun; cleanupRequired=$cycle.cleanupRequired
-        issues=@($cycle.repairs)+@($State.runs | Where-Object { $_.executionKey -and $_.result -ne 'pass' } | ForEach-Object { [pscustomobject]@{reason="Run $($_.runId): $($_.failureCategory) $($_.primaryFailure.summary)";evidence=$_.evidence} })
+        issues=@($cycle.repairs)+@($State.runs | Where-Object { $_.executionKey -and $_.result -ne 'pass' } | ForEach-Object { [pscustomobject]@{reason="Run $($_.runId): $($_.failureCategory) $($_.primaryFailure.summary)";evidence=(Get-FlowDisplayedEvidence $StatePath $_.evidence)} })
         timings=@($State.runs | Where-Object { $_.executionKey } | Select-Object runId,startedAt,at,durationSeconds,stages,firstBusinessAssertionAt)
         invalidations=@($cycle.invalidations); next=$(if ($State.activeRun) {'recover-active-run'} elseif ($cycle.cleanupRequired) {'restore-owned-resources'} elseif ($complete) {'complete'} elseif (@($rows | Where-Object {$_.result -eq 'AWAITING_REVIEW'}).Count) {'review-results'} elseif ([DateTime]::UtcNow -ge [DateTime]::Parse($cycle.deadlineUtc).ToUniversalTime().AddSeconds(-120)) {'budget-exhausted'} elseif ($drift -or -not $cycle.binding -or $State.phase -in @('TEST_EXECUTED_FAIL','TEST_ENVIRONMENT_FAILED')) {'resume'} elseif ($selectedComplete) {'select-next-slice'} elseif (-not $cycle.review) {'review-selected-slice'} else {'advance'})
     }
@@ -478,7 +478,7 @@ function Invoke-Execution($State) {
         $review = Read-StructuredJson $cycle.review.archive 'archived review'
         if ([int]$review.estimatedSeconds -gt ([DateTime]::Parse($cycle.deadlineUtc).ToUniversalTime().AddSeconds(-120)-[DateTime]::UtcNow).TotalSeconds) { Stop-Controller 'ERROR_BUDGET_ESTIMATE' 'Selected work cannot fit remaining budget; reduce selection with reviewed scope' }
         $runId=[guid]::NewGuid().ToString('N')
-        $State.activeRun=[pscustomobject]@{runId=$runId; executionKey=$cycle.key; scenarioIds=@($cycle.selected); review=$cycle.review; startedAt=[DateTime]::UtcNow.ToString('o'); deadlineUtc=$cycle.deadlineUtc; evidence=(Join-Path (Split-Path -Parent $StatePath) "execution-evidence/$runId/runner-result.json")}
+        $State.activeRun=[pscustomobject]@{runId=$runId; executionKey=$cycle.key; scenarioIds=@($cycle.selected); review=$cycle.review; startedAt=[DateTime]::UtcNow.ToString('o'); deadlineUtc=$cycle.deadlineUtc; evidence=(Join-Path (Get-FlowArtifactPath -StatePath $StatePath -Kind runs -State $State -Ensure) "$runId/runner-result.json")}
         if ($cycle.PSObject.Properties['retryPermit']) { $cycle.retryPermit=$null }
         Set-Phase $State 'TEST_EXECUTING' 'selected run registered before any input'
         Write-State $State; $State.activeRun | ConvertTo-Json -Depth 8; return

@@ -142,3 +142,7 @@ Claude Code 完整指令见 [docs/claude-code.md](./docs/claude-code.md)（经 [
 ## Codex Git 规范维护
 
 维护本仓库的 Git 规范读 codex/skills/flow-codex-core/references/git-conventions.md；本仓无业务需求号的维护提交使用 `<type> <中文描述>`，沿用当前已授权分支。框架脚本见 flow/scripts/flow-git.py，Codex hook 安装见 codex/scripts/install-git-hook.py；不向旧 Claude 安装传播，不安装 Git hook。
+
+## Codex 需求工作区与阶段交付
+
+服务首次准备从origin/main更新后创建需求worktree，同仓spec共用、续作复用；根Git可选，实际目录可不同于编排根。规则按相关skill按需加载，单对话自行实现和根文档收尾，不使用委派专用限制。根表设计/DDL和Apifox在普通设计交付中完成；明确先编码授权可延期，正式完成前补齐。正式扩展登记用途，运行辅助进.runtime；阶段检查只提交本次产物。新对话按需求文件接手归档并处理KB候选，worktree按需回收。详细规则在已安装core references/root-artifacts.md与apifox-contracts.md。

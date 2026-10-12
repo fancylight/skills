@@ -1,4 +1,4 @@
 interface:
   display_name: "Flow 设计"
-  short_description: "首次只创建领域模型并输出 DOMAIN_DRAFT，不生成方案产物"
-  default_prompt: "使用 $flow-codex-design 为这个 Flow change 开展首次领域发现，只输出 DOMAIN_DRAFT。"
+  short_description: "按当前阶段开展领域发现或方案设计"
+  default_prompt: "使用 $flow-codex-design 为当前需求开展设计；首次仅完成 DOMAIN_DRAFT，后续遵循领域验证门禁。"

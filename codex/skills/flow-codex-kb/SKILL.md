@@ -5,7 +5,7 @@ description: 维护 Flow 知识库。支持 change 上下文或 feedback 调查�
 
 # Codex Flow 知识库
 
-读取根 `config.yaml` 的 `knowledge_base` 配置。针对持久业务规则、集成契约、运维指引和可复用坑点提出简短 diff。**写入前请求确认**。
+读取根 `config.yaml` 的 `knowledge_base` 配置。针对持久业务规则、集成契约、运维指引和可复用坑点提出简短 diff。**先展示具体 diff；已有明确写入授权直接执行，缺授权时请求确认**。
 
 跳过：纯格式调整、无复用价值的 typo、一次性已处理脏数据（feedback 模式可仅 closed 不写 KB）。
 
@@ -13,7 +13,7 @@ description: 维护 Flow 知识库。支持 change 上下文或 feedback 调查�
 
 **输入**：`change-name`（`.flow/changes/{change-name}/`）
 
-**数据源**：概要设计、开发文档、report 上下文
+**数据源**：实际需求目录（含已归档需求）的已验证领域事实、最终概要/存储设计、开发文档、实施与验收证据；report 建议必须落盘。必要时补查已关联原对话。
 
 **步骤**：
 
@@ -21,7 +21,8 @@ description: 维护 Flow 知识库。支持 change 上下文或 feedback 调查�
 2. 读取 change 产物，提取可复用知识
 
 **从概要设计提取（优先）**：
-- 仅处理 `## 领域概念` 中 `来源: change`（或 `source: change`）且 `kb_action: 待沉淀` 的行
+- 优先处理 `## 领域概念` 中 `来源: change`（或 `source: change`）且 `kb_action: 待沉淀` 的行
+- 也审查实际证据支持的稳定规则、兼容契约及可复用坑点，不机械限定为词条表；一次性联调修正仍不沉淀。
 - 写入 KB 功能域 `## 业务规则` 或术语子表；不复制 change 全文
 - `来源: kb` 的词条：archive 时可做「实现是否违反 KB」抽检（可选，本 skill 不自动执行）
 
@@ -30,8 +31,8 @@ description: 维护 Flow 知识库。支持 change 上下文或 feedback 调查�
 - `kb_action: 无需`
 - pass 决策表中纯流程临时约定（除非用户指定沉淀）
 
-3. 用户确认后写入 KB
-4. 若 git 仓库，按 KB 规范提交
+3. 按功能域合并候选并去重，以具体diff复用已有授权或请求确认后写入
+4. 在根概要设计“知识沉淀处理”回写依据、目标及写入链接/无需理由/已同意的待办；若Git仓库按KB规范提交
 
 ## 入口 B：feedback（新增）
 

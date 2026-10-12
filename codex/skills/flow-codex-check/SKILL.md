@@ -5,6 +5,9 @@ description: 只读校验整个 Flow 需求、指定 spec 或修复范围的实�
 
 # Flow 交付校验
 
+本阶段只读盘点、延期和根文件保存按 core [root-artifacts.md](../flow-codex-core/references/root-artifacts.md)；只读入口不提交，写入/交付阶段只保存本次相关产物。
+
+
 读取 `../flow-codex-core/references/delivery.md`。保持只读：不写报告文件、不修代码或文档、不提交、不启动环境、不自动重跑测试。
 
 ## 确定对象

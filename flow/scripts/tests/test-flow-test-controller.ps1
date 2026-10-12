@@ -1,6 +1,7 @@
-﻿param([switch]$ExecutionOnly)
+﻿param([switch]$ExecutionOnly, [switch]$LegacyArtifactLayout)
 $ErrorActionPreference = 'Stop'
 $controller = Join-Path (Split-Path -Parent $PSScriptRoot) 'flow-test-controller.ps1'
+. (Join-Path (Split-Path -Parent $PSScriptRoot) 'flow-artifact-paths.ps1')
 $repoRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
 $harnessSource = Join-Path $repoRoot 'flow\templates\system-test'
 $root = Join-Path ([IO.Path]::GetTempPath()) ('flow-controller-' + [guid]::NewGuid().ToString('N'))
@@ -75,6 +76,15 @@ function Re-sign-State([string]$Path, $StateObject) {
 function Write-Grant([string]$Path, [string]$Change, [string]$Previous, [string]$Ceiling, [string]$Test, [string]$Sut, [string]$Config='config-a') {
     @{schemaVersion=1;grantedBy='user';requestRef='fixture-user-turn';requestText='Proceed through the explicitly named test phase';changeName=$Change;previousCeiling=$Previous;ceiling=$Ceiling;testRevision=$Test;sutRevision=$Sut;harnessRevision=$harness;configurationFingerprint=$Config} | ConvertTo-Json | Set-Content -LiteralPath $Path -Encoding utf8
 }
+function Use-LegacyArtifactLayout([string]$Path) {
+    if (-not $LegacyArtifactLayout) { return }
+    $newBackup = Get-FlowArtifactPath $Path backup
+    $value = Get-Content -LiteralPath $Path -Raw -Encoding utf8 | ConvertFrom-Json
+    $value.PSObject.Properties.Remove('artifactLayout')
+    Re-sign-State $Path $value
+    Copy-Item -LiteralPath $Path -Destination "$Path.bak" -Force
+    if (Test-Path -LiteralPath $newBackup -PathType Leaf) { Remove-Item -LiteralPath $newBackup -Force }
+}
 function New-LeasedCase([string]$Name, [string]$ChangeName = 'sample-change', [string]$Authorization = 'result', [int]$LeaseMinutes = 30) {
     $repo = Join-Path $root "$Name-system"; $sut = Join-Path $root "$Name-sut"; $state = Join-Path $root "$Name-state.json"
     $fixture = New-GitFixture $repo $ChangeName; $sutFixture = New-GitFixture $sut ($Name + '-sut')
@@ -83,6 +93,7 @@ function New-LeasedCase([string]$Name, [string]$ChangeName = 'sample-change', [s
     $grantPath = Join-Path $root ($Name + '-grant.json')
     Write-Grant $grantPath $ChangeName 'none' $Authorization $fixture.design $sutFixture.design
     Assert-Controller { & $controller initialize -ReportPath $grantPath -StatePath $state -ChangeName $ChangeName -SystemTestRepo $repo -SutRepo $sut -TestBaselineRevision $fixture.baseline -TestRevision $fixture.design -SutRevision $sutFixture.design -HarnessRevision $harness -HarnessRoot $harnessRoot -HarnessCertificationPath $harnessCertification -ConfigurationFingerprint config-a -Authorization $Authorization }
+    Use-LegacyArtifactLayout $state
     Assert-Controller { & $controller record-verifier -StatePath $state -VerifyMode design -TestRevision $fixture.design -SutRevision $sutFixture.design -HarnessRevision $harness -ConfigurationFingerprint config-a -ReportPath $designReport -VerifierId verifier-a }
     if ($Authorization -eq 'design') {
         Assert-Controller { & $controller issue-lease -StatePath $state -TestRevision $fixture.design -SutRevision $sutFixture.design -HarnessRevision $harness -ConfigurationFingerprint config-a -Role test-implementer -AgentId agent-a } $false 'ERROR_AUTHORIZATION' "$Name-authorization-ceiling"
@@ -111,6 +122,7 @@ try {
     $grantPath = Join-Path $root 'initial-grant.json'
     Write-Grant $grantPath 'sample-change' 'none' 'execution' $fixture.design $sutRevision $config
     Assert-Controller { & $controller initialize -ReportPath $grantPath -StatePath $state -ChangeName sample-change -SystemTestRepo $system -SutRepo $sut -TestBaselineRevision $fixture.baseline -TestRevision $fixture.design -SutRevision $sutRevision -HarnessRevision $harness -HarnessRoot $harnessRoot -HarnessCertificationPath $harnessCertification -ConfigurationFingerprint $config -Authorization execution }
+    Use-LegacyArtifactLayout $state
     $initialized = Get-Content $state -Raw | ConvertFrom-Json
     if ($initialized.revisions.designRevision -ne $fixture.design -or $initialized.revisions.testBaseRevision -ne $fixture.design) { throw 'initialize did not lock design/test base revision' }
     Assert-Controller { & $controller record-verifier -StatePath $state -VerifyMode design -TestRevision $fixture.design -SutRevision $sutRevision -HarnessRevision $harness -ConfigurationFingerprint $config -ReportPath $designReport -VerifierId verifier-a }
@@ -310,7 +322,8 @@ try {
     # Backup recovery and corrupted-state guard.
     $tampered = Get-Content $state -Raw | ConvertFrom-Json; $tampered.phase = 'TEST_EXECUTING'; $tampered | ConvertTo-Json -Depth 16 | Set-Content $state -Encoding utf8
     Assert-Controller { & $controller status -StatePath $state } $true 'TEST_RESULT_VERIFIED' 'backup-recovery'
-    Set-Content $state '{ bad json' -Encoding utf8; Set-Content "$state.bak" '{ bad backup' -Encoding utf8
+    $backupPath = Get-FlowArtifactPath $state backup
+    Set-Content $state '{ bad json' -Encoding utf8; Set-Content $backupPath '{ bad backup' -Encoding utf8
     Assert-Controller { & $controller status -StatePath $state } $false 'ERROR_STATE_CORRUPT' 'corrupt-state'
     Write-Output 'flow-test-controller tests passed'
 } finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }

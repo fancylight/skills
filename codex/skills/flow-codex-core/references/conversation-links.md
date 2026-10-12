@@ -18,3 +18,5 @@ flow-board link --root <根目录绝对路径> --kind feedback --id <feedback_id
 当 Flow 状态变化后，运行 `flow-board section-plan --root <根目录> --kind change|feedback --id <事项ID>` 获取最新状态、目标分区和已关联的本机 Codex 对话。仅在 Codex 应用提供 `list_threads`、`create_sidebar_section`、`move_thread_to_sidebar_section` 工具时执行；面板服务没有公开的原生分区写入接口。需求 `planning` → `需求开发(设计中)`，`in_progress` → `需求开发(开发中)`，`completed/archived` → `需求开发(已完成)`；反馈三种状态都在 `反馈调查`。
 
 先 `list_threads` 核对 section ID、每个 thread ID 和 pinned 状态；缺少目标自定义分区时创建一次。只移动已关联、属于当前本机且未固定的对话；ID 查不到、同一对话关联了不同事项、目标分区未知时跳过并报告，不猜测。移动失败不改变 Flow 状态，不归档或删除对话。若工具不可用，将建议分区留给面板显示，不声称已同步。
+
+手动拖动发生在 Codex 应用内，Flow 文档不会收到事件。读取原生 `list_threads` 后，可将其 JSON 结果保存为临时文件，再执行 `flow-board sidebar-import --file <临时文件>`；面板只缓存 section 名称、ID 与成员关系，显示观察时间和偏差。未重新观察时不得声称面板已感知手动移动。导入不调用真实 App Server 的 `thread/list`，也不更改对话、Flow 状态或分区。若设置定期观察，须由 Codex 原生工具执行此只读步骤，失败时保留旧观察时间。

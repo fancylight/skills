@@ -1,11 +1,11 @@
 ---
 name: flow-codex-init
-description: 使用 Codex 兼容模板初始化根编排仓库或单个服务仓库的 Flow 元数据。用户要求初始化 Flow 或注册服务时使用。
+description: 初始化根编排目录或服务的 Flow 元数据；用于初始化 Flow 或注册服务。
 ---
 
 # Codex Flow 初始化
 
-需求命名、分支与提交遵循 `../flow-codex-core/references/git-conventions.md`；已有需求读取根 change.json；实际写入 Git 仓库前按该规则绑定并校验，提交使用公共脚本，中文描述贯穿业务、文档和测试。
+Git写操作按 [git-conventions.md](../flow-codex-core/references/git-conventions.md)；只读任务不绑定或切换工作区。
 
 读取 `../flow-codex-core/references/platform.md`。使用
 `../flow-codex-core/assets/templates/`.

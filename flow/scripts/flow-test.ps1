@@ -12,6 +12,7 @@ param(
     [string]$Intervention, [string]$Outcome, [string]$CycleId, [string]$SessionId
 )
 $ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot 'flow-artifact-paths.ps1')
 . (Join-Path $PSScriptRoot 'test-timeline.ps1')
 if ($Command -eq 'timeline') {
     $observation=Invoke-TestTimeline -StatePath $StatePath -Action $TimelineAction -Stage $Stage -Reason $Reason -EventId $EventId -Reference $Reference -Intervention $Intervention -Outcome $Outcome -CycleId $CycleId -SessionId $SessionId
@@ -19,15 +20,15 @@ if ($Command -eq 'timeline') {
     if($TimelineAction -ne 'summary' -and $observation){
         $presentationLock=$null
         try {
-            $presentationLock=[IO.File]::Open(([IO.Path]::GetFullPath($StatePath)+'.execution.lock'),'OpenOrCreate','ReadWrite','None')
+            $presentationLock=[IO.File]::Open((Get-FlowArtifactPath -StatePath $StatePath -Kind execution-lock -Ensure),'OpenOrCreate','ReadWrite','None')
             $directory=Split-Path -Parent ([IO.Path]::GetFullPath($StatePath))
-            $summaryPath=Join-Path $directory 'execution-summary.json'
+            $summaryPath=Get-FlowArtifactPath -StatePath $StatePath -Kind summary-json
             if(Test-Path $summaryPath){
                 $presentation=Get-Content $summaryPath -Raw | ConvertFrom-Json
                 $presentation | Add-Member -NotePropertyName timeline -NotePropertyValue $observation -Force
                 [IO.File]::WriteAllText($summaryPath,($presentation|ConvertTo-Json -Depth 20),[Text.UTF8Encoding]::new($false))
             }
-            $markdownPath=Join-Path $directory 'execution-summary.md'
+            $markdownPath=Get-FlowArtifactPath -StatePath $StatePath -Kind summary-md
             if(Test-Path $markdownPath){
                 $markdown=Get-Content $markdownPath -Raw -Encoding utf8
                 $section=Get-TimelineMarkdown $observation
@@ -57,7 +58,7 @@ function Invoke-Controller([string]$Action, [hashtable]$Extra=@{}) {
 }
 # Serialize the facade for the whole run. The lock is released by the OS on crash;
 # the persisted activeRun prevents a second invocation from delivering input again.
-$lockPath=[IO.Path]::GetFullPath($StatePath)+'.execution.lock'
+$lockPath=Get-FlowArtifactPath -StatePath $StatePath -Kind execution-lock -Ensure:($Command -ne 'status')
 $lock=$null
 try {
     if ($Command -ne 'status') { $lock=[IO.File]::Open($lockPath,'OpenOrCreate','ReadWrite','None') }
@@ -106,13 +107,13 @@ try {
                         $env:FLOW_EXECUTION_DEADLINE=[string]$candidate.execution.deadlineUtc
                         $preparation=Invoke-ProjectEnvironmentPrepare -Resolved $projectResolved -PolicyPath $projectPolicy -Ensure
                     } finally { $env:FLOW_EXECUTION_DEADLINE=$previousDeadline }
-                    $preparationPath=Join-Path (Split-Path -Parent $StatePath) ('project-environment-'+[guid]::NewGuid().ToString('N')+'.json')
+                    $preparationPath=Join-Path (Get-FlowArtifactPath -StatePath $StatePath -Kind inputs -Ensure) ('project-environment-'+[guid]::NewGuid().ToString('N')+'.json')
                     [IO.File]::WriteAllText($preparationPath,($preparation|ConvertTo-Json -Depth 12),[Text.UTF8Encoding]::new($false))
                     if ($preparation.result -ne 'INPUTS_ACCEPTED') { throw "Project environment needs targeted repair; see $preparationPath. No new run or business input was created." }
                 }
             }
             if ($candidate.phase -eq 'TEST_IMPLEMENTATION_VERIFIED') {
-                $environmentPath=Join-Path (Split-Path -Parent $StatePath) ('execution-evidence/environment-'+[guid]::NewGuid().ToString('N')+'.json')
+                $environmentPath=Join-Path (Get-FlowArtifactPath -StatePath $StatePath -Kind inputs -Ensure) ('environment-'+[guid]::NewGuid().ToString('N')+'.json')
                 $output=@(& (Join-Path $PSScriptRoot 'validate-test-environment.ps1') -ResolvedManifestPath (Join-Path $candidateRoot 'resolved-manifest.json') -StatePath $StatePath -OutputPath $environmentPath -VerifierId 'flow-test-preflight' -ControllerPath $controller)
                 $environmentExit=$LASTEXITCODE
                 Invoke-Controller 'environment' @{ReportPath=$environmentPath} | Out-Host
@@ -157,7 +158,7 @@ try {
                 }
             }
             $directory=Split-Path -Parent ([IO.Path]::GetFullPath($StatePath))
-            [IO.File]::WriteAllText((Join-Path $directory 'execution-summary.json'),$summaryText,[Text.UTF8Encoding]::new($false))
+            [IO.File]::WriteAllText((Get-FlowArtifactPath -StatePath $StatePath -Kind summary-json -Ensure),$summaryText,[Text.UTF8Encoding]::new($false))
             $lines=@('# 当前集成测试执行摘要','','本文件由 flow-test.ps1 从唯一 controller state 生成；历史日志不改变当前结论。','',
                 "截止时间（UTC）：$($summary.deadlineUtc)；剩余 $($summary.remainingSeconds) 秒。",'',
                 '## 业务场景验证进度','','| 场景 | 当前结果 |','|---|---|')
@@ -173,7 +174,7 @@ try {
                 foreach($stage in @($timing.stages)) { $lines += "- $($timing.runId) / $($stage.phase)：$($stage.seconds) 秒" }
             }
             $lines+=@('','## 当前阻断','',"执行动作：$($summary.next)；设计开发动作：$($summary.developmentNext)；需要清理：$($summary.cleanupRequired)；候选漂移：$($summary.candidateDrift)。",'',"全量已审核通过：$($summary.complete)。未执行、陈旧或未完成审核的场景均不计为通过。")
-            [IO.File]::WriteAllText((Join-Path $directory 'execution-summary.md'),($lines -join "`n"),[Text.UTF8Encoding]::new($false))
+            [IO.File]::WriteAllText((Get-FlowArtifactPath -StatePath $StatePath -Kind summary-md -Ensure),($lines -join "`n"),[Text.UTF8Encoding]::new($false))
         } catch { Write-Warning "Current summary could not be generated: $($_.Exception.Message)" }
         $lock.Dispose()
     }

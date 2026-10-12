@@ -1,5 +1,7 @@
 # 集成测试 Controller 协议
 
+新建 Codex state 使用 artifactLayout=2：备份/互斥文件放 `.runtime/controller/`，运行输入及原始运行目录放 `.runtime/runs/`，不可变审核证据放 `evidence/execution/`，摘要放 `records/`。缺字段的存量 state 继续旧布局；不迁移历史状态或重置 revision、授权、预算。路径由 flow-artifact-paths.ps1 统一解析，归档移动后允许定位已记录的证据子树，并继续验证内容 hash。status/next 只读主文件或有效备份，不创建目录、锁或恢复文件；状态写入时仍原子恢复并互斥。
+
 集成测试自动化的唯一 machine state 位于编排根
 `.flow/changes/<change>/automation-state.yaml`。只用安装后的
 `assets/scripts/flow-test-controller.ps1` 读取或写入；manifest、task、agent 口述和 Goal 建议都不能直接改变 phase、授权或 revision。

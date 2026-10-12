@@ -48,6 +48,10 @@ updated: YYYY-MM-DD          # 任何修改都必须更新此字段
 ---
 ```
 
+根需求状态必须随生命周期写入这一字段，而不是由 Codex 侧栏位置反推：设计在领域验证后首次生成 `task.md` 时写 `planning`；首个 spec 实际开始执行时写 `in_progress`；全部业务与要求的集成测试经最终结果验证后写 `completed`；归档门禁通过并移动根目录后写 `archived` 与 `archived` 日期。每次状态变化同时更新 `updated`。已完成范围重开时可从 `completed` 回到 `in_progress`。领域草稿阶段按设计门禁尚无 `task.md`，不能伪造已完成设计；看板应将其识别为领域设计中。
+
+Codex 使用安装后的 `assets/scripts/flow-task-status.py` 执行 `check` / `set --task <task.md> --status <状态> [--expect <原状态>]`，并在写后重读检查。脚本拒绝跳级、状态缺失、重复字段及不匹配的原状态；不代替阶段门禁。归档时先检查 `completed`，完成目录移动后才设置 `archived`；任一步失败均不得报告归档完成。
+
 ### 2.2 开发顺序
 
 - 列出所有 spec 的依赖拓扑排序，**每行一个 spec、恰好一个 git 仓库**

@@ -6,7 +6,7 @@
 
 首次 design 先明确真实需求号、中文标题、英文 kebab-case 短名和预计交期 YYYYMMDD。已有讨论能确定的直接复用，只询问缺失值；不编造编号/交期。英文短名简洁表达业务需求，不用 spec ID、模型名或临时方案代替。
 
-使用 core 的 `assets/scripts/flow-git.py`（下文记作 SCRIPT），以已验证可用的 Python 3.10+ 执行：
+使用 core 的 `assets/scripts/flow-git.py`（下文记作 SCRIPT），以已验证可用的 Python 3.11+ 执行：
 
 ```text
 python SCRIPT init --root ROOT --issue glw-92995 --title 考勤展示优化 --slug attendance-refinement-display --delivery-date 20260930
@@ -22,6 +22,8 @@ task、概要设计、业务和 st-api spec 必须读取这一身份；一个根
 python SCRIPT bind --repo REPO --change ROOT/.flow/changes/CHANGE/change.json
 python SCRIPT check-branch --repo REPO
 python SCRIPT create-branch --repo REPO --base main
+python SCRIPT prepare-worktree --repo REPO --change CHANGE_FILE --path PATH --base origin/main
+python SCRIPT relocate-binding --repo REPO --change ARCHIVED_CHANGE_FILE
 python SCRIPT create-worktree --repo REPO --change ROOT/.flow/changes/CHANGE/change.json --path NEW_PATH --base origin/main
 python SCRIPT switch-branch --repo REPO --branch feature/CHANGE
 python SCRIPT check-commit --repo REPO --message-file MESSAGE_FILE
@@ -30,7 +32,7 @@ python SCRIPT audit --repo REPO --base START_REVISION --target HEAD
 ```
 
 - bind 将引用保存在该工作目录的实际 Git dir，worktree 之间隔离；不会 checkout。已有不同绑定时先核对任务，用户已授权切换任务才能 `--replace`。
-- 用户已授权创建新需求 worktree 时使用 create-worktree。直接读取 change.json 创建其完整分支并绑定新工作目录，不必先绑定或切换源目录；源目录已有任务绑定及未提交文件保留。必须明确新路径和已存在的本地/远端跟踪基线（main、origin/main 或完整 refs/heads/...、refs/remotes/...），有歧义时使用完整引用；不自动 fetch、不设置 upstream。目标路径已存在或分支重名即拒绝，不覆盖、不重置。绑定失败保留已创建目录并按错误提示 bind、check-branch 恢复；不能重复创建或让用户手动绕过 Hook。此入口仅创建新分支，挂载已有分支及移动 worktree 须按具体任务另行审查。
+- 本次已约定需求隔离时，首次使用 prepare-worktree；默认服务从 origin/main fetch最新main后创建，已有同需求绑定工作区直接复用，不重新fetch/重置或反复确认。每仓每需求一个，同仓spec共用。根Git可选，有Git时采用已授权文档基线，追加 --root-documents 将身份按仓库相对路径放入根工作区；已有待提交设计只转移明确归属本需求的文件并核对，不创建两份并行当前设计。服务与根实际路径/初始SHA写入已有基线记录，后续阶段使用实际工作区。原目录分支、改动和绑定保留。低层 create-worktree 用于明确指定的新建操作。直接读取 change.json 创建其完整分支并绑定新工作目录，不必先绑定或切换源目录；源目录已有任务绑定及未提交文件保留。必须明确新路径和已存在的本地/远端跟踪基线（main、origin/main 或完整 refs/heads/...、refs/remotes/...），有歧义时使用完整引用；低层create-worktree不fetch，prepare-worktree仅首次origin/main准备时fetch；不设置upstream。目标路径已存在或分支重名即拒绝，不覆盖、不重置。绑定失败保留已创建目录并按错误提示 bind、check-branch 恢复；不能重复创建或让用户手动绕过 Hook。此入口仅创建新分支，挂载已有分支及移动 worktree 须按具体任务另行审查。
 - 存量 Flow 服务分支与根需求分支不同且已核实时，可用 `bind --change <change.json> --existing` 保留当前分支。仅允许 legacy 需求；例外绑定根需求身份、原根分支及本 Git dir，不能复制到其他工作目录或用于新需求。
 - 开始修改前执行 check-branch；不匹配先说明原因，不能静默切换。新分支在用户授权创建后用 create-branch，显式给出已有本地基线（GLM 使用 main），禁止自动 upstream。要求干净工作区，唯一例外是本次 init 创建且已绑定的未跟踪 change.json；先创建分支再写领域文档。已有正确分支直接使用。
 - commit 前检查 diff，并用显式路径暂存本任务文件，检查完整暂存区不混入其他任务。消息写 UTF-8 文件；脚本不代替文件范围审核，不自动 stage、push、amend 或修改历史。失败先查输出及 HEAD，不盲目重试提交。
@@ -71,3 +73,5 @@ chore 更新本地配置
 安装器显式启用 PreToolUse，仅将受管项目中的字面量新写 `git commit` 转向公共格式校验入口；实际存在合并/拣选/撤销状态且只使用 `commit --no-edit` 时允许保留原消息。分支导航、worktree、merge/rebase/cherry-pick/revert 及恢复命令不再一律拦截，push 由当前任务授权约束。无法完整解析的参数不扩大成所有 Git 操作拒绝。普通读取、暂存及未接入项目不受新规则影响。支持工具 cwd/workdir 和 git -C；不是完整 shell 解释器或授权引擎，任意脚本内部、别名和 write_stdin 输入不保证拦截。Agent 不得将放行当作授权，Flow 开发仍遵守绑定、命名与提交入口，交付时运行 audit。
 
 Hook 定义需由用户在 Codex `/hooks` 信任；安装不写信任状态、不覆盖其他 hook/GPT-6 guard。未信任时脚本和 Skills 仍可用，但必须如实报告自动拦截未启用。安装/撤销与验证见仓库 `docs/git-conventions.md`。
+
+归档移动身份后使用 relocate-binding，脚本只允许同需求号及根分支更新路径，支持 archive 下原名或既有YYYYMMDD后缀，不切换身份。按需回收见 root-artifacts.md；提交或归档不会自动删除worktree。

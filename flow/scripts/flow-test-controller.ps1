@@ -38,6 +38,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'flow-artifact-paths.ps1')
 $phases = @('TEST_DESIGN_DRAFT','TEST_DESIGN_VERIFIED','TEST_IMPLEMENTING','TEST_IMPLEMENTED','TEST_IMPLEMENTATION_VERIFIED','TEST_ENVIRONMENT_VERIFIED','TEST_ENVIRONMENT_FAILED','TEST_EXECUTING','TEST_EXECUTED_PASS','TEST_EXECUTED_FAIL','TEST_RESULT_VERIFIED','BLOCKED')
 $ceilingRank = @{ design = 1; implementation = 2; execution = 3; result = 4 }
 
@@ -150,9 +151,11 @@ function Read-State {
     try { return Read-ValidStateFile $StatePath }
     catch {
         $primaryError = $_.Exception.Message
-        $backupPath = "$StatePath.bak"
+        try { $backupPath = Get-FlowArtifactPath -StatePath $StatePath -Kind backup }
+        catch { Stop-Controller 'ERROR_STATE_CORRUPT' $_.Exception.Message }
         try {
             $backup = Read-ValidStateFile $backupPath
+            if ($readOnlyCommand) { return $backup }
             $restoreTemp = "$StatePath.recover.$([guid]::NewGuid().ToString('N')).tmp"
             try {
                 [IO.File]::Copy($backupPath, $restoreTemp, $true)
@@ -168,7 +171,7 @@ function Write-State($State) {
     $directory = Split-Path -Parent $StatePath
     if (-not (Test-Path -LiteralPath $directory -PathType Container)) { [void](New-Item -ItemType Directory -Path $directory -Force) }
     $temporary = Join-Path $directory ('.automation-state-' + [guid]::NewGuid().ToString('N') + '.tmp')
-    $backupPath = "$StatePath.bak"
+    $backupPath = Get-FlowArtifactPath -StatePath $StatePath -Kind backup -State $State -Ensure
     $hadPreviousState = Test-Path -LiteralPath $StatePath -PathType Leaf
     try {
         $State.updatedAt = [DateTime]::UtcNow.ToString('o')
@@ -181,6 +184,7 @@ function Write-State($State) {
     } finally { if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force } }
 }
 function Read-StructuredJson([string]$Path, [string]$Label) {
+    $Path = Resolve-FlowEvidencePath $StatePath $Path
     if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) { Stop-Controller 'ERROR_INPUT' "$Label is required" }
     if (Test-SensitiveContent $Path) { Stop-Controller 'ERROR_SECRET_INPUT' "$Label path contains sensitive material" }
     try {
@@ -195,6 +199,7 @@ function Get-StringHash([string]$Value) {
     $sha = [Security.Cryptography.SHA256]::Create(); try { return (-join ($sha.ComputeHash($bytes) | ForEach-Object { $_.ToString('x2') })) } finally { $sha.Dispose() }
 }
 function Get-FileHashValue([string]$Path) {
+    $Path = Resolve-FlowEvidencePath $StatePath $Path
     $stream = [IO.File]::OpenRead($Path); $sha = [Security.Cryptography.SHA256]::Create()
     try { return -join ($sha.ComputeHash($stream) | ForEach-Object { $_.ToString('x2') }) }
     finally { $sha.Dispose(); $stream.Dispose() }
@@ -270,12 +275,13 @@ function Assert-DesignRevisionWindow($State) {
     }
 }
 
-# Serialize every canonical state transition, including compatibility commands.
+# Read-only observations use the atomic main/backup snapshots without creating locks.
+$readOnlyCommand = $Command -in @('status','next','validate-lease') -or ($Command -eq 'execution' -and $Action -eq 'status')
 $stateDirectory=Split-Path -Parent ([IO.Path]::GetFullPath($StatePath))
-[void](New-Item -ItemType Directory -Force -Path $stateDirectory)
+if (-not $readOnlyCommand) { [void](New-Item -ItemType Directory -Force -Path $stateDirectory) }
 $stateLock=$null
 try {
-    try { $stateLock=[IO.File]::Open(([IO.Path]::GetFullPath($StatePath)+'.controller.lock'),'OpenOrCreate','ReadWrite','None') }
+    try { if (-not $readOnlyCommand) { $stateLock=[IO.File]::Open((Get-FlowArtifactPath -StatePath $StatePath -Kind controller-lock -Ensure),'OpenOrCreate','ReadWrite','None') } }
     catch { Stop-Controller 'ERROR_STATE_BUSY' 'Another controller transition is active; inspect status after it completes' }
 if ($Command -eq 'initialize') {
     if ([string]::IsNullOrWhiteSpace($ChangeName) -or [string]::IsNullOrWhiteSpace($SystemTestRepo) -or [string]::IsNullOrWhiteSpace($SutRepo) -or [string]::IsNullOrWhiteSpace($TestBaselineRevision) -or [string]::IsNullOrWhiteSpace($TestRevision) -or [string]::IsNullOrWhiteSpace($SutRevision) -or [string]::IsNullOrWhiteSpace($HarnessRevision) -or [string]::IsNullOrWhiteSpace($ConfigurationFingerprint)) { Stop-Controller 'ERROR_INPUT' 'initialize requires change, repositories, baseline/current revisions, harness certification, and configuration fingerprint' }
@@ -288,7 +294,7 @@ if ($Command -eq 'initialize') {
     $harnessCertification = Assert-HarnessCertification $HarnessRoot $HarnessCertificationPath $HarnessRevision
     $baselineCommit = Resolve-GitRevision $systemRepo $TestBaselineRevision
     $state = [pscustomobject]@{
-        schemaVersion = 1; changeName = $ChangeName; phase = 'TEST_DESIGN_DRAFT'; authorization = [pscustomobject]@{ maxPhase = $Authorization }
+        schemaVersion = 1; artifactLayout = 2; changeName = $ChangeName; phase = 'TEST_DESIGN_DRAFT'; authorization = [pscustomobject]@{ maxPhase = $Authorization }
         repositories = [pscustomobject]@{ systemTest = $systemRepo; sut = $sut }; revisions = [pscustomobject]@{ designRevision = $TestRevision; testBaseRevision = $TestRevision; testBaseline = $baselineCommit; test = $TestRevision; sut = $SutRevision; harness = $HarnessRevision }
         configurationFingerprint = $ConfigurationFingerprint; harnessCertification = $harnessCertification; leases = @(); runs = @(); failureFingerprints = @(); activeRun = $null; scopeVerification = $null; verifier = $null
         history = @(); createdAt = [DateTime]::UtcNow.ToString('o'); updatedAt = [DateTime]::UtcNow.ToString('o'); integrityHash = ''

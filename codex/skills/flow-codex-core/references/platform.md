@@ -14,7 +14,7 @@
 
 `../flow-codex-core/assets/templates/`
 
-相对于当前执行中的 `flow-codex-*` skill 目录解析路径。不要使用 Claude 命令目录、Codex 用户主目录
+入口路径相对于当前 `flow-codex-*` skill 目录；参考文件中的链接和明确相对路径按该参考文件所在目录解析。简称 core 的资源从同级 flow-codex-core 定位。不要使用 Claude 命令目录、Codex 用户主目录
 命令目录或硬编码的用户 profile 路径。
 
 ## 提示词和 Skill 调用
@@ -45,7 +45,7 @@
 
 - 编辑前读取期望分支。分支不匹配时停止，不要静默 checkout。
 - 编辑前读取 `git status --short`。存在未知历史改动时停止，除非用户已确认基线或选择隔离 worktree。
-- 没有隔离 worktree 时，不要在同一仓库并发运行两个写入 agent。
+- 同一 Git 仓库的写入串行；worktree 隔离不隐含并发授权。
 - 不要并发更新根追踪文件。
 
 ## OpenSpec 就绪检查

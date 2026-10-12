@@ -1,31 +1,23 @@
 ---
 name: flow-codex-apply
-description: 使用 OpenSpec 实现一个已接收的 Flow spec，完成审核、测试和提交；默认单对话自查，授权委派时使用独立审核。在 flow-codex-receive 后使用。
+description: 实施已接收的 Flow spec 并完成自查、测试和交付。
 ---
 
 # Codex Flow 编码
 
-需求命名、分支与提交遵循 `../flow-codex-core/references/git-conventions.md`；已有需求读取根 change.json；实际写入 Git 仓库前按该规则绑定并校验，提交使用公共脚本，中文描述贯穿业务、文档和测试。
+Git写操作按 [git-conventions.md](../flow-codex-core/references/git-conventions.md)；只读任务不绑定或切换工作区。
 
 质量要求：读取 ../flow-codex-core/assets/templates/engineering-quality.md 的「实现与审核」。沿用现有结果与授权机制，不增加阶段。
 
-读取 `../flow-codex-core/references/platform.md` 和
-`../flow-codex-core/references/checkpoints.md`.
+按 core [root-artifacts.md](../flow-codex-core/references/root-artifacts.md) 处理工作目录、延期和文档收尾；仅已授权委派时读取 checkpoints.md。
 
 ## 实现
 
-单对话模式按 `../flow-codex-core/references/first-delivery.md` 执行：当前执行者完成本 spec 后先自查，再测试、提交和维护根文档；不等待不存在的 REVIEW_REQUEST/REPORT_REQUEST 接收者，不调用要求租约的 report。下方中继流程仅用于已授权委派。跨层风险尽早运行项目小链路，原范围修复只重验受影响部分。
+单对话模式按 `../flow-codex-core/references/first-delivery.md` 执行：当前执行者完成本 spec 后先自查，再测试、提交和维护根文档。跨层风险尽早运行项目小链路，原范围修复只重验受影响部分。
 
 1. 要求明确提供 `change_name` 和 `spec_id`。
 2. 编辑前重新检查期望分支和干净基线。
 3. 只对当前 spec 执行已安装的 OpenSpec apply 流程。
-4. 实现完成后追加进度，并返回 `REVIEW_REQUEST`。
+4. 实现完成后按 delivery.md 自查、测试、提交和根文档收尾；有明确先编码授权时复用该文档的直接路径。
 
-## 审核后恢复
-
-- 收到 `REVIEW_RESULT REJECT` 时，只修复已报告的问题，再次返回 `REVIEW_REQUEST`。
-- 收到 `REVIEW_RESULT PASS` 时，执行配置中的测试。失败时修复并重跑，最多三轮。
-- 使用公共 Git 规则及根 change.json 的编号，通过公共脚本提交当前 spec 的文件；旧项目格式冲突先同步约定，不能退回旧大写/冒号格式。
-- 返回 `REPORT_REQUEST`，等待根 agent 发放报告租约。
-
-apply 阶段不要直接更新根追踪文档。
+仅已授权委派时读取 [delegated-apply.md](references/delegated-apply.md)，使用 REVIEW_REQUEST/REPORT_REQUEST 中继和串行 report；单对话不等待中继或调用要求租约的 report。
