@@ -7,7 +7,7 @@ description: 在验证和集成测试后归档已完成的 Flow 需求。用户�
 
 Git写操作按 [git-conventions.md](../flow-codex-core/references/git-conventions.md)；只读任务不绑定或切换工作区。
 
-按 core [root-artifacts.md](../flow-codex-core/references/root-artifacts.md) 从实际工作区接手并串行归档；可接收多个明确需求，不从聊天未归档推断完成。读取 platform.md 对话分区节与
+按 core [root-artifacts.md](../flow-codex-core/references/root-artifacts.md) 从实际工作区接手并串行归档；可接收多个明确需求，不从聊天未归档推断完成。读取 [conversation-links.md](../flow-codex-core/references/conversation-links.md) 侧栏同步规则与
 `../flow-codex-core/assets/templates/verify-checklist.md`。
 
 ## 前置
@@ -22,6 +22,6 @@ Git写操作按 [git-conventions.md](../flow-codex-core/references/git-conventio
 - KB启用且 review_on_archive=true 时核对概要设计的知识沉淀处理；候选应有写入引用、无需理由或用户同意的保留待办。批量候选按功能域合并具体diff；已有授权复用，未知不能默认为已处理。
 - 归档前用 core 的 `assets/scripts/flow-task-status.py check --task <根 task.md> --status completed` 核对权威状态；仅在用户明确批准免集成测试、其它完成条件与 release verify 均满足时，才可先从 `in_progress` 设置 `completed` 并复核。不得从 `planning` 跳级归档。
 
-归档根需求和匹配的服务 OpenSpec changes。根目录移到 archive 后，调用 `flow-task-status.py set --task <归档后 task.md> --status archived --expect completed`，确认 `archived`、`updated` 日期及目标路径均正确；任一步失败时报告未完成并保留可恢复的真实状态，不宣称归档成功。状态更新后按 platform.md 同步关联对话分区；分区失败不改变归档结论。最后报告最终路径和提交状态。
+归档根需求和匹配的服务 OpenSpec changes。根目录移到 archive 后，调用 `flow-task-status.py set --task <归档后 task.md> --status archived --expect completed`，确认 `archived`、`updated` 日期及目标路径均正确；任一步失败时报告未完成并保留可恢复的真实状态，不宣称归档成功。状态更新后按公共同步规则更新关联对话标题与分区，分别报告两项结果；侧栏同步失败不改变归档结论。最后报告最终路径和提交状态。
 
 归档前后按 root-artifacts.md 盘点并保存当前需求；移动后更新同需求 Git 绑定再提交。既有日期后缀目录可读取，新归档保留 change_name，冲突不覆盖。各需求单独报告路径、提交、KB处理和失败项。默认不归档聊天或删除 worktree；明确要求清理时先验证长期保留材料、证据、提交及运行资源。

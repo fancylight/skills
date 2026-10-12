@@ -18,7 +18,7 @@ Git写操作按 [git-conventions.md](../flow-codex-core/references/git-conventio
 设计、任务追踪、依赖关系和受影响服务的 OpenSpec 产物。重新检查受影响 specs 的 OpenSpec
 readiness。读取 ../flow-codex-core/references/delivery.md：原范围修复按 task-md-maintenance.md §3.3 重开原 spec，只有新增范围才用 §3.4 新增 spec；保留旧 Git 提交，以后续提交修复。
 
-若变更使已完成需求重新进入实施，在重开原 spec 或新增实施 spec 时，用 core 的 `assets/scripts/flow-task-status.py set --task <根 task.md> --status in_progress --expect completed`，随后 `check --status in_progress`。设计中的范围调整仍为 `planning`；已归档需求不得由脚本直接重开，应先按归档流程核对目录和历史。状态变更后按 platform.md 核对关联对话的建议分区。
+若变更使已完成需求重新进入实施，在重开原 spec 或新增实施 spec 时，用 core 的 `assets/scripts/flow-task-status.py set --task <根 task.md> --status in_progress --expect completed`，随后 `check --status in_progress`。设计中的范围调整仍为 `planning`；已归档需求不得由脚本直接重开，应先按归档流程核对目录和历史。状态回读后按 platform.md 同步关联对话标题与分区。
 
 **新增 spec**：每个新 c 恰好一个 git 仓库；跨仓能力须拆成多个递增 c，禁止 `cN（service-a + service-b）`。写 task 开发顺序须符合 `task-md-maintenance.md` §2.2。
 

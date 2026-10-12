@@ -2,7 +2,7 @@
 
 ## Flow Board（可选）
 
-创建或接手需求/反馈时，以及权威 Flow 状态更新后，按 [conversation-links.md](conversation-links.md) 维护对话关联并在可用时同步 Codex 原生分区。辅助工具不可用不阻断 Flow 生命周期；不能把侧栏位置当作业务状态。
+在已授权写入流程中创建/接手需求或反馈，以及权威 Flow 状态写入并回读后，按 [conversation-links.md](conversation-links.md) 维护关联并同步 Codex 对话标题与分区。只读入口不修改侧栏；辅助工具不可用不阻断 Flow 生命周期，标题和分区不能代替业务状态。
 
 ## 工作站点
 

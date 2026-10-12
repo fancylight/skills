@@ -11,7 +11,7 @@
    - **禁止**仅凭需求文档、概要设计或既有认知推导 `as-built` 行——这会使后续 §D 退化为设计自证。
    - 纯新建服务且无既有链路时，可无 `as-built` 行，但须在「未覆盖说明」写明。
 6. 按 core 的 root-artifacts.md 确定产物归属、完成根存储设计和开发文档 DDL。正式扩展在概要设计登记；不得交给服务补根表设计。创建或修复 `.flow/changes/<change_name>/概要设计.md`、`开发文档.md`、`task.md`、`发版记录.md` 和 **`操作链路.md`**。
-   - 首次创建 `task.md` 的 frontmatter 必须写 `status: planning` 和当天 `updated`；按 core 的 `assets/scripts/flow-task-status.py check --task <task.md> --status planning` 复核。领域草稿阶段仍不得提前创建 task。
+   - 首次创建 `task.md` 的 frontmatter 必须写 `status: planning` 和当天 `updated`；按 core 的 `assets/scripts/flow-task-status.py check --task <task.md> --status planning` 复核，再按 core platform.md 同步关联对话标题与分区。领域草稿阶段仍不得提前创建 task。
    - 生成 `开发文档.md` 前读取 `../../flow-codex-core/assets/templates/dev-doc-maintenance.md` 与 `开发文档模板.md.tmpl`。
    - 生成 `概要设计.md` 前读取 `../../flow-codex-core/assets/templates/overview-design.md.tmpl`。
    - 在概要设计的「领域事实引用」中列出已验证 Fact ID、影响 Decision ID、方案消费位置、正向要求和反例/禁止行为；业务规则、数据访问契约和验收项必须引用这些 Fact ID，不得新增未验证的业务推断。

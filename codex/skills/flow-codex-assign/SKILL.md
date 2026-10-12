@@ -24,7 +24,7 @@ Git写操作按 [git-conventions.md](../flow-codex-core/references/git-conventio
 
 ## 派发
 
-首个 spec 已成功接收并真正进入实施时，在根 `task.md` 调用 core 的 `assets/scripts/flow-task-status.py set --task <task.md> --status in_progress`，随后 `check --status in_progress`；派发前的设计校验、阻断、仅生成计划或接收失败均不推进状态。已是 `in_progress` 时幂等。同步 Codex 分区须在状态写入后按 platform.md 执行，分区失败不回滚 Flow 状态。
+首个 spec 已成功接收并真正进入实施时，在根 `task.md` 调用 core 的 `assets/scripts/flow-task-status.py set --task <task.md> --status in_progress`，随后 `check --status in_progress`；派发前的设计校验、阻断、仅生成计划或接收失败均不推进状态。已是 `in_progress` 时幂等。对话标题与分区同步在状态回读后按 platform.md 执行，侧栏失败不回滚 Flow 状态。
 
 单对话依次 receive/apply 并按 delivery.md 收尾；已授权委派时才按 [scheduler.md](references/scheduler.md) 调度。根文档串行保存，分别报告服务和根仓提交，再处理新解锁 specs。
 

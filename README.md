@@ -266,4 +266,6 @@ GPT-6 与 GPT-5.6 Sol 共用规则，模型效果以真实回放为准；未运�
 
 ## Codex 需求工作区与阶段交付
 
+需求状态回读后同步关联 Codex 对话的标题状态标记与侧栏分区：设计中、开发中、已完成（含归档）。保留业务名称、角色标签与日期，两项分别回读和报告；只读查询不修改侧栏。规则统一维护在 [对话关联与侧栏同步](codex/skills/flow-codex-core/references/conversation-links.md)。
+
 服务首次准备从origin/main更新后创建需求worktree，同仓spec共用、续作复用；根Git可选，实际目录可不同于编排根。规则按相关skill按需加载，单对话自行实现和根文档收尾，不使用委派专用限制。根表设计/DDL和Apifox在普通设计交付中完成；明确先编码授权可延期，正式完成前补齐。正式扩展登记用途，运行辅助进.runtime；阶段检查只提交本次产物。新对话按需求文件接手归档并处理KB候选，worktree按需回收。详细规则在已安装core references/root-artifacts.md与apifox-contracts.md。
