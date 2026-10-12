@@ -8,7 +8,7 @@
 
 只改变本次字段和说明，保留未受影响的参数、约束、响应码、示例、operationId、公共 schema 和目录归属。JSON requestBody 使用 jsonSchema（type=application/json、parameters=[]、properties 中写字段）。不为局部变化重导入整个项目；局部 import 必须含原有必要定义并回读，防止示例被清空。同步后逐接口核对说明、字段/缺省/边界及示例，回写开发文档实际链接 https://app.apifox.com/link/project/{projectId}/apis/api-{entityId}。
 
-工作中的完整快照和候选 payload 放 .runtime/；正式同步回执在 evidence/ 记录需求号、接口 ID/method/path、设计状态、实际回读结果及必要摘要/hash，不保存凭据。不按每轮创建平行回执。
+工作中的完整快照和候选 payload 属于临时材料；同步回执属于正式证据，记录需求号、接口 ID/method/path、设计状态、实际回读结果及必要摘要/hash，不保存凭据。位置、存量兼容和引用修订按 [root-artifacts.md](root-artifacts.md)，不按每轮创建平行回执。
 
 ## 说明格式与更新
 

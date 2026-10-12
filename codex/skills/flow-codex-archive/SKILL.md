@@ -20,8 +20,8 @@ Git写操作按 [git-conventions.md](../flow-codex-core/references/git-conventio
   `MAX_REJECT_ROUNDS` 后未经用户授权的 fingerprint 重置均阻断归档
 - 核对期望分支和工作区；当前需求明确未保存产物先按阶段保存规则处理，分支不匹配或未知改动时停止归档，不静默 checkout
 - KB启用且 review_on_archive=true 时核对概要设计的知识沉淀处理；候选应有写入引用、无需理由或用户同意的保留待办。批量候选按功能域合并具体diff；已有授权复用，未知不能默认为已处理。
-- 归档前用 core 的 `assets/scripts/flow-task-status.py check --task <根 task.md> --status completed` 核对权威状态；仅在用户明确批准免集成测试、其它完成条件与 release verify 均满足时，才可先从 `in_progress` 设置 `completed` 并复核。不得从 `planning` 跳级归档。
+- 首次归档前用 core 的 `assets/scripts/flow-task-status.py check --task <根 task.md> --status completed` 核对权威状态；仅在用户明确批准免集成测试、其它完成条件与 release verify 均满足时，才可先从 `in_progress` 设置 `completed` 并复核。不得从 `planning` 跳级归档。已在目标 archive 且状态 archived 时不重复移动或转换，核对各仓实际归档与提交后按相同最终验收幂等收尾；根 archived 不代表其他仓已完成。
 
-归档根需求和匹配的服务 OpenSpec changes。根目录移到 archive 后，调用 `flow-task-status.py set --task <归档后 task.md> --status archived --expect completed`，确认 `archived`、`updated` 日期及目标路径均正确；任一步失败时报告未完成并保留可恢复的真实状态，不宣称归档成功。状态更新后按公共同步规则更新关联对话标题与分区，分别报告两项结果；侧栏同步失败不改变归档结论。最后报告最终路径和提交状态。
+归档根需求和匹配的服务 OpenSpec changes。根目录移到 archive 后，调用 `flow-task-status.py set --task <归档后 task.md> --status archived --expect completed`，确认 `archived`、`updated` 日期及目标路径均正确。按 root-artifacts.md 完成逐仓提交与全工作区最终验收后，才同步关联对话标题与分区并报告整体归档完成；侧栏两项分别报告，失败不撤销已验证的归档结果。
 
-归档前后按 root-artifacts.md 盘点并保存当前需求；移动后更新同需求 Git 绑定再提交。既有日期后缀目录可读取，新归档保留 change_name，冲突不覆盖。各需求单独报告路径、提交、KB处理和失败项。默认不归档聊天或删除 worktree；明确要求清理时先验证长期保留材料、证据、提交及运行资源。
+既有日期后缀目录可读取，新根归档保留 change_name，冲突不覆盖。各需求单独报告路径、各工作区提交/剩余文件、KB处理和失败项；任一步失败保留可恢复的真实进度，不宣称全部归档成功。默认不归档聊天或删除 worktree；明确要求清理时仍按 root-artifacts.md 验证长期保留材料、证据、提交及运行资源。

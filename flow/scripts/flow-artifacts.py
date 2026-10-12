@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -10,14 +11,17 @@ import sys
 
 FORMAL = {'change.json', 'domain-model.md', '概要设计.md', '开发文档.md', 'task.md',
           '发版记录.md', '操作链路.md', '配置表设计.md', '表设计.md', '集成测试.md',
-          '集成测试设计.md', 'automation-state.yaml', 'test-timeline.jsonl'}
+          '集成测试设计.md', 'automation-state.yaml', 'test-timeline.jsonl',
+          'test-design.md', 'test-plan.md', 'manifest.yaml', 'test-cases.yaml',
+          'test-cases.generated.json', 'resolved-manifest.json'}
 DIRECTORIES = {'design', 'delivery', 'database', 'release-sql', 'records', 'evidence',
-               'execution-evidence', 'design-evidence', 'fixtures'}
+               'execution-evidence', 'design-evidence', 'fixtures', 'progress'}
 LEGACY = ('progress-', '复盘-', 'execution-summary', 'automation-state.yaml.')
 
 
 def git(directory, *args):
-    result = subprocess.run(['git', '-c', 'core.longpaths=true', '-C', str(directory), *args],
+    result = subprocess.run(['git', '--no-optional-locks', '--literal-pathspecs',
+                             '-c', 'core.longpaths=true', '-C', str(directory), *args],
                             capture_output=True, encoding='utf-8', errors='replace')
     if result.returncode:
         raise ValueError(result.stderr.strip())
@@ -30,6 +34,18 @@ def sql_blocks(text):
             for statement in block.split(';') if re.match(r'\s*(?:ALTER|CREATE)\s+TABLE\b', statement, re.I)}
 
 
+def inspect_workspace(directory):
+    root = Path(git(directory, 'rev-parse', '--show-toplevel').strip()).resolve()
+    git_dir = Path(git(root, 'rev-parse', '--absolute-git-dir').strip()).resolve()
+    names = lambda *flags: [p for p in git(root, *flags).split('\0') if p]
+    return dict(repo=str(root), gitDir=str(git_dir),
+                branch=git(root, 'branch', '--show-current').strip(),
+                head=git(root, 'rev-parse', '--verify', 'HEAD').strip(),
+                staged=names('diff', '--cached', '--no-renames', '--name-only', '-z'),
+                unstaged=names('diff', '--no-renames', '--name-only', '-z'),
+                untracked=names('ls-files', '--others', '--exclude-standard', '-z'))
+
+
 def inventory(args):
     directory = Path(args.change_dir).resolve(strict=True)
     if not directory.is_dir():
@@ -39,6 +55,12 @@ def inventory(args):
         findings.append(dict(level=level, code=code, detail=detail))
     overview = directory / '概要设计.md'
     declared = overview.read_text(encoding='utf-8-sig') if overview.is_file() else ''
+    agreed = set()
+    for name in getattr(args, 'required_file', []):
+        relative = Path(name)
+        if relative.is_absolute() or '..' in relative.parts:
+            raise ValueError('约定交付文件必须位于实际需求目录内。')
+        agreed.add(relative.as_posix())
     for path in sorted(directory.rglob('*')):
         if path.is_symlink():
             finding('UNVERIFIED', 'FILE_LINK', str(path))
@@ -51,20 +73,20 @@ def inventory(args):
                 (path.name.startswith('automation-state.yaml.') and path.suffix in ('.bak', '.lock', '.tmp')) or
                 (path.name.startswith('.automation-state-') and path.suffix == '.tmp')):
             kind = 'runtime'
-        elif path.name in FORMAL or first in DIRECTORIES or relative in declared:
+        elif path.name in FORMAL or first in DIRECTORIES or relative in agreed or relative in declared:
             kind = 'formal'
         elif path.name.startswith(LEGACY):
             kind = 'legacy-record'
         else:
             kind = 'needs-purpose-review'
             finding('UNVERIFIED', 'FILE_PURPOSE', relative)
+        if (path.parent == directory and kind != 'runtime' and
+                relative not in FORMAL and relative not in agreed and
+                not path.name.startswith(LEGACY)):
+            finding('UNVERIFIED', 'FILE_LOCATION', relative)
         files.append(dict(path=relative, kind=kind))
     required = ['domain-model.md'] if args.stage == 'domain' else ['概要设计.md', '开发文档.md', 'task.md', '发版记录.md']
-    for name in getattr(args, 'required_file', []):
-        relative = Path(name)
-        if relative.is_absolute() or '..' in relative.parts:
-            raise ValueError('约定交付文件必须位于实际需求目录内。')
-        required.append(name)
+    required += sorted(agreed)
     may_defer = bool(args.defer_docs_ref) and args.stage in ('design', 'implementation')
     for name in required:
         if not (directory / name).is_file():
@@ -102,6 +124,16 @@ def inventory(args):
                 finding('UNVERIFIED', 'STATE_UNREADABLE', '不能依据不可解析的 state 宣称安全回收。')
         if '待沉淀' in declared and not re.search(r'知识沉淀处理|KB处理结果', declared):
             finding('UNVERIFIED', 'KB_DISPOSITION', '待沉淀知识尚无落盘处理结果。')
+    workspaces, seen = [], set()
+    require_clean = getattr(args, 'require_clean', False) or args.stage == 'cleanup'
+    def add_workspace(path):
+        snapshot = inspect_workspace(path)
+        identity = os.path.normcase(snapshot['gitDir'])
+        if identity not in seen:
+            seen.add(identity)
+            workspaces.append(snapshot)
+            if require_clean and any(snapshot[key] for key in ('staged', 'unstaged', 'untracked')):
+                finding('FAIL', 'UNSAVED_WORKSPACE', snapshot)
     try:
         root = Path(git(directory, 'rev-parse', '--show-toplevel').strip()).resolve()
         prefix = directory.relative_to(root).as_posix()
@@ -119,12 +151,18 @@ def inventory(args):
             finding('UNVERIFIED', 'TRACKED_RUNTIME', tracked_runtime)
         workspace = dict(repo=str(root), staged=staged, unstaged=unstaged,
                          untracked=untracked, outsideStaged=outside)
-        if args.stage == 'cleanup' and (staged or unstaged or untracked):
-            finding('FAIL', 'UNSAVED_WORKSPACE', '需求仍有未提交文件；回收前保存并核对。')
+        add_workspace(root)
     except ValueError as error:
-        if 'not a git repository' not in str(error):
-            finding('UNVERIFIED', 'GIT_INSPECTION_FAILED', str(error))
-        workspace = dict(repo=None, commit='NOT_APPLICABLE', reason=str(error))
+        not_git = 'not a git repository' in str(error)
+        if not not_git:
+            finding('FAIL' if require_clean else 'UNVERIFIED', 'GIT_INSPECTION_FAILED', str(error))
+        workspace = dict(repo=None, commit='NOT_APPLICABLE' if not_git else 'UNVERIFIED', reason=str(error))
+    for path in getattr(args, 'workspace_repo', []):
+        try:
+            add_workspace(Path(path).resolve(strict=True))
+        except (OSError, ValueError) as error:
+            finding('FAIL' if require_clean else 'UNVERIFIED', 'WORKSPACE_INSPECTION_FAILED',
+                    dict(repo=str(path), reason=str(error)))
     if args.stage == 'cleanup':
         if not args.retained_at:
             finding('FAIL', 'RETENTION_REQUIRED', '明确已保存正式交付的长期目录。')
@@ -140,8 +178,9 @@ def inventory(args):
                     finding('FAIL', 'RETENTION_MISMATCH', item['path'])
     result = 'FAIL' if any(f['level'] == 'FAIL' for f in findings) else ('UNVERIFIED' if findings or deferred else 'PASS')
     return dict(result=result, stage=args.stage, changeDir=str(directory), files=files,
-                workspace=workspace, findings=findings, deferred=deferred,
-                authorizationRef=args.defer_docs_ref, semanticReview='required; inventory is not design verify')
+                workspace=workspace, workspaces=workspaces, findings=findings, deferred=deferred,
+                authorizationRef=args.defer_docs_ref,
+                semanticReview='required; inventory is not design verify or workspace discovery')
 
 
 def main():
@@ -150,6 +189,8 @@ def main():
     parser.add_argument('--stage', required=True, choices=('domain', 'design', 'implementation', 'delivery', 'test', 'archive', 'cleanup'))
     parser.add_argument('--spec-design', action='append', default=[])
     parser.add_argument('--required-file', action='append', default=[], help='An explicitly agreed root artifact; not a blanket requirement for every change')
+    parser.add_argument('--workspace-repo', action='append', default=[], help='Actual related Git worktree; repeat for business and test workspaces')
+    parser.add_argument('--require-clean', action='store_true', help='Fail if any inspected whole worktree has staged, unstaged or untracked changes')
     parser.add_argument('--defer-docs-ref', help='Existing explicit user instruction; the caller must verify authorization')
     parser.add_argument('--retained-at')
     args = parser.parse_args()

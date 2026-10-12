@@ -82,4 +82,6 @@ result_verify: PASS
    输入，其余类别只允许在归属仓形成新 revision；同一 revision 不得重跑。
 5. runner 或 result verify FAIL/ERROR 时不得勾选 task、不得输出完成；保留 cleanup/阻断指引。
 
+结果回写及 controller 收尾后，按 root-artifacts.md 保存本阶段根与测试仓产物，再报告各仓提交与剩余文件。
+
 独立调试只能直接调用 system-test 的 `standalone`，其 PASS 不完成 Flow。

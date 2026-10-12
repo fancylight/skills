@@ -3,6 +3,7 @@ import argparse
 import copy
 import importlib.util
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -10,7 +11,7 @@ import sys
 import tempfile
 import unittest
 
-SCRIPTS = Path(__file__).resolve().parents[1]
+SCRIPTS = Path(os.environ.get('FLOW_DELIVERY_SCRIPTS', Path(__file__).resolve().parents[1]))
 
 
 def module(name, filename):
@@ -23,6 +24,7 @@ def module(name, filename):
 flow = module('delivery_git', 'flow-git.py')
 artifacts = module('delivery_artifacts', 'flow-artifacts.py')
 api = module('delivery_api', 'apifox-description.py')
+task_status = module('delivery_task_status', 'flow-task-status.py')
 
 
 class TemporaryCase(unittest.TestCase):
@@ -160,6 +162,276 @@ class ArtifactTests(TemporaryCase):
         args = dict(change_dir=directory, stage=stage, spec_design=[], defer_docs_ref=None, retained_at=None)
         args.update(extra)
         return artifacts.inventory(argparse.Namespace(**args))
+
+    def save(self, repo, paths, description):
+        flow.git(repo, 'add', '--', *paths)
+        if not flow.git(repo, 'diff', '--cached', '--name-only'):
+            return None
+        message = self.root / 'message.txt'
+        message.write_text('glw-93249 docs ' + description, encoding='utf8')
+        return flow.commit(argparse.Namespace(repo=repo, message_file=message))['commit']
+
+    def bound_docs(self, name):
+        repo = self.repo(name)
+        change = self.identity(repo)
+        flow.git(repo, 'switch', '-c', flow.metadata(change)['branch'])
+        flow.bind(argparse.Namespace(repo=repo, change=change, issue=None, branch=None,
+                                    existing=False, replace=False))
+        directory = change.parent
+        for filename in ('概要设计.md', '开发文档.md', '发版记录.md'):
+            (directory / filename).write_text('正文', encoding='utf8')
+        (directory / 'task.md').write_text('---\nstatus: planning\nupdated: 2026-10-12\n---\n', encoding='utf8')
+        return repo, directory
+
+    def test_declared_api_files_still_require_location_review(self):
+        directory = self.docs()
+        filenames = ('apifox-contract-plan.json', 'apifox-new-endpoints.openapi.json',
+                     'apifox-page-readback.openapi.json', 'apifox-sync-receipt.json')
+        for name in filenames:
+            (directory / name).write_text('{}', encoding='utf8')
+        first = self.check(directory)
+        self.assertEqual({f['detail'] for f in first['findings'] if f['code'] == 'FILE_PURPOSE'}, set(filenames))
+        (directory / '概要设计.md').write_text('\n'.join(name + ': 已有用途' for name in filenames), encoding='utf8')
+        registered = self.check(directory)
+        self.assertFalse(any(f['code'] == 'FILE_PURPOSE' for f in registered['findings']))
+        self.assertEqual({f['detail'] for f in registered['findings'] if f['code'] == 'FILE_LOCATION'}, set(filenames))
+        self.assertEqual(registered['result'], 'UNVERIFIED')
+        for name in filenames:
+            target = directory / ('evidence' if name == 'apifox-sync-receipt.json' else '.runtime')
+            target.mkdir(exist_ok=True)
+            (directory / name).rename(target / name)
+        self.assertEqual(self.check(directory)['result'], 'PASS')
+
+    def test_agreed_top_level_and_canonical_test_artifacts_are_valid(self):
+        directory = self.docs()
+        (directory / '上线约定.md').write_text('用户明确约定顶层交付', encoding='utf8')
+        for name in ('test-design.md', 'test-plan.md', 'manifest.yaml', 'test-cases.yaml',
+                     'test-cases.generated.json', 'resolved-manifest.json'):
+            (directory / name).write_text('{}', encoding='utf8')
+        self.assertEqual(self.check(directory, required_file=['上线约定.md'])['result'], 'PASS')
+        self.assertIn('FILE_LOCATION', [f['code'] for f in self.check(directory)['findings']])
+
+    def test_existing_progress_evidence_and_empty_runtime_are_compatible(self):
+        directory = self.docs()
+        for name in ('progress/c1-progress.md', 'execution-evidence/raw.json', 'database/schema.sql'):
+            path = directory / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_text('历史材料', encoding='utf8')
+        (directory / 'execution-summary-old.md').write_text('存量过程记录', encoding='utf8')
+        (directory / '.runtime').mkdir()
+        self.assertEqual(self.check(directory)['result'], 'PASS')
+
+    def test_whole_workspaces_include_changes_outside_requirement(self):
+        for kind in ('staged', 'unstaged', 'untracked'):
+            with self.subTest(kind=kind):
+                repo = self.repo(kind)
+                directory = self.docs(repo)
+                flow.git(repo, 'add', 'changes')
+                flow.git(repo, 'commit', '-m', 'manual documents')
+                name = '新文件 [1].txt' if kind == 'untracked' else 'baseline.txt'
+                (repo / name).write_text('pending', encoding='utf8')
+                if kind == 'staged':
+                    flow.git(repo, 'add', name)
+                result = self.check(directory, 'archive', require_clean=True)
+                self.assertEqual(result['result'], 'FAIL')
+                self.assertIn(name, result['workspaces'][0][kind])
+                self.assertFalse(result['workspace']['untracked'])
+                self.assertIn('UNSAVED_WORKSPACE', [f['code'] for f in result['findings']])
+
+    def test_related_service_and_test_workspaces_are_checked_and_deduplicated(self):
+        repo = self.repo('root')
+        directory = self.docs(repo)
+        flow.git(repo, 'add', 'changes')
+        flow.git(repo, 'commit', '-m', 'manual documents')
+        service = self.repo('service')
+        test_repo = self.repo('system-test')
+        another_worktree = self.root / 'other worktree'
+        flow.git(repo, 'worktree', 'add', '--detach', str(another_worktree), 'HEAD')
+        paths = [repo, directory, service, service, test_repo, another_worktree, another_worktree]
+        result = self.check(directory, 'archive', workspace_repo=paths, require_clean=True)
+        self.assertEqual(result['result'], 'PASS')
+        self.assertEqual(len(result['workspaces']), 4)
+        self.assertEqual(len({w['gitDir'] for w in result['workspaces']}), 4)
+        for related in (service, test_repo):
+            with self.subTest(repo=related.name):
+                pending = related / '未知文件.txt'
+                pending.write_text('preserve', encoding='utf8')
+                result = self.check(directory, 'archive', workspace_repo=paths, require_clean=True)
+                self.assertEqual(result['result'], 'FAIL')
+                self.assertEqual(pending.read_text(encoding='utf8'), 'preserve')
+                pending.unlink()
+
+    def test_invalid_explicit_workspace_is_not_non_git_root_exception(self):
+        directory = self.docs()
+        non_git = self.root / 'not a service repo'
+        non_git.mkdir()
+        for path in (non_git, self.root / 'missing'):
+            result = self.check(directory, 'archive', workspace_repo=[path], require_clean=True)
+            self.assertEqual(result['result'], 'FAIL')
+            self.assertIn('WORKSPACE_INSPECTION_FAILED', [f['code'] for f in result['findings']])
+        service = self.repo('real service')
+        result = self.check(directory, 'archive', workspace_repo=[service], require_clean=True)
+        self.assertEqual(result['result'], 'PASS')
+        self.assertEqual(result['workspace']['commit'], 'NOT_APPLICABLE')
+        self.assertEqual(len(result['workspaces']), 1)
+
+    def test_cli_new_options_keep_legacy_output_and_do_not_write(self):
+        directory = self.docs()
+        service = self.repo('cli service')
+        (service / '未知文件.txt').write_text('keep', encoding='utf8')
+        before = {str(p): p.read_bytes() for p in self.root.rglob('*')
+                  if p.is_file() and '.git' not in p.parts}
+        result = subprocess.run([sys.executable, '-B', str(SCRIPTS / 'flow-artifacts.py'),
+                '--change-dir', str(directory), '--stage', 'archive', '--require-clean',
+                '--workspace-repo', str(service), '--workspace-repo', str(service)],
+                capture_output=True, encoding='utf8', errors='replace', timeout=30)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual(data['result'], 'FAIL')
+        self.assertIn('workspace', data)
+        self.assertEqual(len(data['workspaces']), 1)
+        self.assertEqual(data['workspaces'][0]['untracked'], ['未知文件.txt'])
+        after = {str(p): p.read_bytes() for p in self.root.rglob('*')
+                 if p.is_file() and '.git' not in p.parts}
+        self.assertEqual(before, after)
+
+    def test_existing_git_gate_rejects_wrong_branch_without_committing(self):
+        repo, directory = self.bound_docs('wrong branch')
+        baseline = flow.git(repo, 'rev-parse', 'HEAD')
+        flow.git(repo, 'switch', 'main')
+        with self.assertRaises(ValueError):
+            self.save(repo, [directory.relative_to(repo).as_posix()], '错误分支不得提交')
+        self.assertEqual(flow.git(repo, 'rev-parse', 'HEAD'), baseline)
+        self.assertTrue((directory / 'change.json').is_file())
+        self.assertEqual(self.check(directory, 'implementation', require_clean=True)['result'], 'FAIL')
+
+    def test_assignment_and_final_record_are_saved_after_design_commit(self):
+        repo, directory = self.bound_docs('phase root')
+        baseline = flow.git(repo, 'rev-parse', 'HEAD')
+        scope = directory.relative_to(repo).as_posix()
+        design_revision = self.save(repo, [scope], '保存设计基线')
+        task_status.run(argparse.Namespace(action='set', task=directory / 'task.md',
+                        status='in_progress', expect='planning', date='2026-10-12'))
+        (directory / '概要设计.md').write_text('已派发 c1，实际工作区及设计修订已记录', encoding='utf8')
+        self.assertEqual(self.check(directory, 'implementation', require_clean=True)['result'], 'FAIL')
+        assigned_revision = self.save(repo, [scope], '保存派发后根修改')
+        self.assertNotEqual(design_revision, assigned_revision)
+        self.assertEqual(self.check(directory, 'implementation', require_clean=True)['result'], 'PASS')
+        record = directory / 'records/final.md'
+        record.parent.mkdir()
+        record.write_text('本次范围自查完成，提交关联由最终说明给出', encoding='utf8')
+        self.assertEqual(self.check(directory, 'delivery', require_clean=True)['result'], 'FAIL')
+        self.save(repo, [scope], '保存最终记录')
+        self.assertEqual(self.check(directory, 'delivery', require_clean=True)['result'], 'PASS')
+        final_revision = flow.git(repo, 'rev-parse', 'HEAD')
+        self.assertIsNone(self.save(repo, [scope], '无变化不产生提交'))
+        self.assertEqual(flow.git(repo, 'rev-parse', 'HEAD'), final_revision)
+        audited = flow.audit(argparse.Namespace(repo=repo, base=baseline, target='HEAD'))
+        self.assertEqual((audited['agent_pass'], audited['agent_fail']), (3, 0))
+
+    def test_real_openspec_archive_commits_specs_references_and_each_worktree(self):
+        command = shutil.which('openspec.cmd') or shutil.which('openspec')
+        self.assertIsNotNone(command, 'Real OpenSpec CLI is required for archive regression')
+        program = (['powershell.exe', '-NoProfile', '-File', command]
+                   if Path(command).suffix.lower() == '.ps1' else [command])
+        root_repo, directory = self.bound_docs('archive root')
+        change = directory / 'change.json'
+        service = self.repo('archive service')
+        flow.git(service, 'switch', '-c', flow.metadata(change)['branch'])
+        flow.bind(argparse.Namespace(repo=service, change=change, issue=None, branch=None,
+                                    existing=False, replace=False))
+        root_base, service_base = (flow.git(repo, 'rev-parse', 'HEAD') for repo in (root_repo, service))
+        spec_id = 'c1-selection'
+        spec_dir = service / 'openspec/changes' / spec_id
+        canonical = service / 'openspec/specs/attendance-policy/spec.md'
+        canonical.parent.mkdir(parents=True)
+        canonical.write_text('# Attendance policy\n\n## Purpose\n'
+            'Define attendance behavior and the supported method choices.\n\n## Requirements\n'
+            '### Requirement: Default selection\nThe service SHALL retain the default selection.\n\n'
+            '#### Scenario: Existing defaults\n- **WHEN** no selection is provided\n'
+            '- **THEN** existing defaults are preserved\n', encoding='utf8')
+        delta = spec_dir / 'specs/attendance-policy/spec.md'
+        delta.parent.mkdir(parents=True)
+        delta.write_text('## ADDED Requirements\n\n### Requirement: Method choices\n'
+            'The service SHALL return the supported attendance methods.\n\n'
+            '#### Scenario: List methods\n- **WHEN** the method catalog is requested\n'
+            '- **THEN** supported method codes are returned\n', encoding='utf8')
+        (spec_dir / 'proposal.md').write_text('# Change: Expose attendance methods\n\n## Why\n'
+            'Clients need a stable catalog of supported attendance methods.\n\n## What Changes\n'
+            '- Add the attendance method catalog.\n\n## Impact\n'
+            '- Affected specs: attendance-policy\n- Affected code: method catalog\n', encoding='utf8')
+        (spec_dir / 'design.md').write_text('# Design\nReuse the existing method registry.\n', encoding='utf8')
+        (spec_dir / 'tasks.md').write_text('- [x] 1. Implement and verify method choices\n', encoding='utf8')
+        evidence = spec_dir / 'evidence/implementation-check.md'
+        evidence.parent.mkdir()
+        evidence.write_text('Isolated fixture evidence; not a business deployment.', encoding='utf8')
+        (directory / '概要设计.md').write_text('服务验收证据：' + str(evidence), encoding='utf8')
+        task_status.run(argparse.Namespace(action='set', task=directory / 'task.md',
+                        status='in_progress', expect='planning', date='2026-10-12'))
+        task_status.run(argparse.Namespace(action='set', task=directory / 'task.md',
+                        status='completed', expect='in_progress', date='2026-10-12'))
+        self.save(service, ['openspec'], '保存服务交付基线')
+        self.save(root_repo, [directory.relative_to(root_repo).as_posix()], '保存根交付基线')
+        self.assertEqual(self.check(directory, 'archive', workspace_repo=[service], require_clean=True)['result'], 'PASS')
+
+        completed = subprocess.run(program + ['archive', spec_id, '--yes'], cwd=service,
+                                   capture_output=True, encoding='utf8', errors='replace', timeout=60)
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        archived_specs = list((service / 'openspec/changes/archive').glob('*-' + spec_id))
+        self.assertEqual(len(archived_specs), 1, completed.stdout)
+        archived_spec = archived_specs[0]
+        self.assertFalse(spec_dir.exists())
+        canonical_text = canonical.read_text(encoding='utf8')
+        self.assertIn('Requirement: Default selection', canonical_text)
+        self.assertIn('Requirement: Method choices', canonical_text)
+        interrupted = self.check(directory, 'archive', workspace_repo=[service], require_clean=True)
+        self.assertEqual(interrupted['result'], 'FAIL')
+        flow.git(service, 'add', '--', 'openspec')
+        bad_message = self.root / 'invalid-message.txt'
+        bad_message.write_text('invalid commit', encoding='utf8')
+        before_failure = flow.git(service, 'rev-parse', 'HEAD')
+        with self.assertRaises(ValueError):
+            flow.commit(argparse.Namespace(repo=service, message_file=bad_message))
+        self.assertEqual(flow.git(service, 'rev-parse', 'HEAD'), before_failure)
+        self.assertTrue(archived_spec.exists())
+        self.assertEqual(self.check(directory, 'archive', workspace_repo=[service], require_clean=True)['result'], 'FAIL')
+        archive_revision = self.save(service, ['openspec'], '归档服务设计与主规范')
+        archived_paths = flow.git(service, 'diff-tree', '--no-commit-id', '--name-only',
+                                  '--no-renames', '-r', archive_revision).splitlines()
+        self.assertIn('openspec/specs/attendance-policy/spec.md', archived_paths)
+        self.assertIn('openspec/changes/' + spec_id + '/tasks.md', archived_paths)
+        self.assertIn((archived_spec / 'tasks.md').relative_to(service).as_posix(), archived_paths)
+
+        old_relative = directory.relative_to(root_repo).as_posix()
+        archived_root = directory.parent / 'archive' / directory.name
+        archived_root.parent.mkdir()
+        directory.rename(archived_root)
+        task_status.run(argparse.Namespace(action='set', task=archived_root / 'task.md',
+                        status='archived', expect='completed', date='2026-10-12'))
+        moved_evidence = archived_spec / 'evidence/implementation-check.md'
+        overview = archived_root / '概要设计.md'
+        overview.write_text(overview.read_text(encoding='utf8').replace(str(evidence), str(moved_evidence)), encoding='utf8')
+        self.assertTrue(moved_evidence.is_file())
+        for repo in (root_repo, service):
+            flow.relocate_binding(argparse.Namespace(repo=repo, change=archived_root / 'change.json'))
+            self.assertEqual(flow.check_branch(repo)['requirement_id'], 'glw-93249')
+        self.assertEqual(self.check(archived_root, 'archive', workspace_repo=[service], require_clean=True)['result'], 'FAIL')
+        root_revision = self.save(root_repo, [old_relative, archived_root.relative_to(root_repo).as_posix()], '归档根状态及证据引用')
+        root_paths = flow.git(root_repo, 'diff-tree', '--no-commit-id', '--name-only',
+                              '--no-renames', '-r', root_revision).splitlines()
+        self.assertIn(old_relative + '/task.md', root_paths)
+        self.assertIn((archived_root / 'task.md').relative_to(root_repo).as_posix(), root_paths)
+        for _ in range(2):
+            task_status.run(argparse.Namespace(action='set', task=archived_root / 'task.md',
+                            status='archived', expect='archived', date='2026-10-12'))
+            final = self.check(archived_root, 'archive', workspace_repo=[service], require_clean=True)
+            self.assertEqual(final['result'], 'PASS')
+            self.assertEqual(len(final['workspaces']), 2)
+            self.assertEqual(flow.git(root_repo, 'rev-parse', 'HEAD'), root_revision)
+            self.assertEqual(flow.git(service, 'rev-parse', 'HEAD'), archive_revision)
+        for repo, baseline in ((root_repo, root_base), (service, service_base)):
+            audited = flow.audit(argparse.Namespace(repo=repo, base=baseline, target='HEAD'))
+            self.assertEqual((audited['agent_pass'], audited['agent_fail']), (2, 0))
 
     def test_missing_ddl_and_semantic_difference(self):
         directory = self.docs()

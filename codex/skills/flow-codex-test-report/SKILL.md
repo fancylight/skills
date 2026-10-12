@@ -31,6 +31,6 @@ implementation PASS 或发布依据。
 1. 仅在 authorization ceiling>=implementation 时，更新根 task 的 st-api 条目与 system-test 服务头部；更新 frontmatter
    与进度文件。不得写业务 c{n} progress/task。
 2. 已提交写 `完成：{date} commit {hash}` 并勾选“集成测试代码完成”；不得勾选“集成测试执行 PASS”。
-3. 返回 `[REPORT] complete`，供 implementation verify 检查。
+3. 返回 `[REPORT] complete`，供 implementation verify 检查；本标记表示回写完成，根按 root-artifacts.md 保存本阶段相关产物。
 
 不要回写开发文档、发版记录、Apifox 或业务代码。

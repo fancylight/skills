@@ -39,4 +39,4 @@ Git写操作按 [git-conventions.md](../flow-codex-core/references/git-conventio
 
 ## 派发
 
-单对话依序 receive → apply → 自查 → report，不等待外部 REVIEW_REQUEST/REPORT_REQUEST 接收者，也不制造 REPORT_LEASE；controller 的真实写入租约与范围校验仍须满足。已授权委派按条件参考文件执行。当前执行者可写授权测试仓，不能修改业务服务。
+单对话依序 receive → apply → 自查 → report，不等待外部 REVIEW_REQUEST/REPORT_REQUEST 接收者，也不制造 REPORT_LEASE；controller 的真实写入租约与范围校验仍须满足。已授权委派按条件参考文件执行。当前执行者可写授权测试仓，不能修改业务服务。正常交接前按 root-artifacts.md 保存根派发记录。
