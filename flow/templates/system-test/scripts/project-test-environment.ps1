@@ -26,6 +26,7 @@ function Invoke-ProjectDocker([string[]]$Arguments) {
     $out = [IO.Path]::GetTempFileName(); $err = [IO.Path]::GetTempFileName()
     try {
         $process = Start-Process -FilePath 'docker' -ArgumentList $Arguments -WindowStyle Hidden -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+        $null = $process.Handle
         if (-not $process.WaitForExit($timeout)) { $process.Kill(); throw 'Docker command timed out; inspect Docker Desktop, do not create a replacement instance.' }
         if ($process.ExitCode -ne 0) { throw "Docker $($Arguments[0]) failed; inspect the named existing container." }
         return [IO.File]::ReadAllText($out)
@@ -46,6 +47,10 @@ function Invoke-ProjectEnvironmentPrepare {
     if ($provider -ne $expectedProvider) { $issues.Add(@{resource='config-center'; reason='Unexpected configuration provider repository'; nextAction='Use the project config-center and regenerate the resolved environment.'}) }
     foreach ($resource in @($Resolved.resources)) {
         if ($resource.kind -eq 'configuration-provider') { continue }
+        # The existing runner owns this native Python fixture process, not Docker.
+        # Keep rejecting managed replacements for all middleware kinds below.
+        if ($resource.kind -eq 'file-upload-receiver' -and $resource.lifecycle -eq 'managed' -and
+            [IO.Path]::GetFileNameWithoutExtension([string]$resource.executable) -in @('python','python3')) { continue }
         $matches = @($policy.middleware | Where-Object { $_.kind -eq $resource.kind })
         if ($matches.Count -ne 1 -or $resource.lifecycle -ne 'external') {
             $issues.Add(@{resource=$resource.id; reason='Resource is not an approved external middleware'; nextAction='Declare an existing approved dependency; do not create a container.'}); continue

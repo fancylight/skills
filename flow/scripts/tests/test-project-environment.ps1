@@ -29,8 +29,15 @@ try {
     $resolved.probes[0].port=6379; $resolved.resources[0].lifecycle='managed'
     $r=Invoke-ProjectEnvironmentPrepare $resolved $policyPath -Ensure -Docker $docker
     if ($r.result -ne 'ACTION_REQUIRED') {throw 'Managed replacement must fail'}
+    $resolved.resources=@([pscustomobject]@{id='upload';kind='file-upload-receiver';lifecycle='managed';executable='C:/runtime/python.exe'})
+    $before=$script:calls.Count
+    $r=Invoke-ProjectEnvironmentPrepare $resolved $policyPath -Ensure -Docker $docker
+    if ($r.result -ne 'INPUTS_ACCEPTED' -or $script:calls.Count -ne $before) {throw 'Native upload process belongs to runner, not Docker'}
+    $resolved.resources[0].executable='docker.exe'
+    $r=Invoke-ProjectEnvironmentPrepare $resolved $policyPath -Ensure -Docker $docker
+    if ($r.result -ne 'ACTION_REQUIRED' -or $script:calls.Count -ne $before) {throw 'Upload classification must not authorize Docker'}
     $resolved.resources=@()
     $r=Invoke-ProjectEnvironmentPrepare $resolved $policyPath -Ensure -Docker $docker
     if ($r.result -ne 'INPUTS_ACCEPTED' -or $script:calls.Count -ne $before) {throw 'Unselected middleware must not be checked'}
-    Write-Output 'PASS: reuse, repeat, status, start-existing, wrong endpoint, managed replacement, optional selection'
+    Write-Output 'PASS: reuse, repeat, status, start-existing, wrong endpoint, managed replacement, native upload, rejected Docker upload, optional selection'
 } finally { Remove-Item -LiteralPath $temp -Recurse -Force }
