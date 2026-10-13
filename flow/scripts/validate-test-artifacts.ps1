@@ -15,6 +15,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '../templates/system-test/scripts/test-readiness-contract.ps1')
 $errors = [System.Collections.Generic.List[string]]::new()
 $repo = [IO.Path]::GetFullPath($SystemTestRepo)
 $changeDir = Join-Path $repo "changes\$ChangeName"
@@ -148,6 +149,7 @@ if (-not (Test-Path -LiteralPath $changeDir -PathType Container)) {
                     }
                 }
                 if ([int]$manifestValue.schemaVersion -eq 2) {
+                    Assert-TestFixtureSchema $manifestValue -Required
                     if ([string]$manifestValue.configuration.ownership -notin @('human','harness') -or @($manifestValue.configuration.targets).Count -eq 0) { Add-Error "v2 configuration requires ownership and targets: $manifest" }
                     foreach ($legacy in @('configurationSource','requiredEndpoints','connectivityProbe','ownership')) {
                         if ($manifestValue.PSObject.Properties.Name -contains $legacy) { Add-Error "v2 manifest contains legacy configuration field ${legacy}: $manifest" }

@@ -92,6 +92,12 @@ try {
                 Invoke-Controller 'review' @{ReportPath=$ReviewPath} | Out-Host
             }
             $candidate=Read-ExecutionJson (Get-Content -LiteralPath $StatePath -Raw -Encoding utf8)
+            . (Join-Path $PSScriptRoot '../templates/system-test/scripts/test-runtime-contract.ps1')
+            Assert-TestControlledCapability $candidate $StatePath $PSScriptRoot
+            $dependencyResolved=Get-Content -LiteralPath (Join-Path $candidateRoot 'resolved-manifest.json') -Raw -Encoding utf8 | ConvertFrom-Json
+            $dependencyDeadline=$env:FLOW_EXECUTION_DEADLINE
+            try { $env:FLOW_EXECUTION_DEADLINE=[string]$candidate.execution.deadlineUtc; Invoke-TestDependencyCheck $dependencyResolved }
+            finally { $env:FLOW_EXECUTION_DEADLINE=$dependencyDeadline }
             # Also cover existing project runners: prepare before their static endpoint checks.
             $null=Invoke-Controller 'status'
             $projectHelper=Join-Path $PSScriptRoot '../templates/system-test/scripts/project-test-environment.ps1'

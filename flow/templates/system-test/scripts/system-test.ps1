@@ -17,6 +17,8 @@ param(
   [string]$HarnessSelfTestToken = '',
   [string]$StructuredResultPath = '',
   [string]$ConfigurationFingerprint = '',
+  [ValidateRange(1000, 1800000)]
+  [int]$SuiteTimeoutMs = 600000,
   [string[]]$ScenarioIds,
   [string]$ManagedJavaHome = '',
   [switch]$HarnessSelfTest
@@ -635,27 +637,30 @@ function Invoke-V2Command($Manifest) {
   }
   if ($Command -eq 'up') { throw '[TEST_HARNESS] v2 lifecycle is atomic; use run instead of up' }
   if ($Command -eq 'doctor') {
-    Write-Host '[TEST_CONFIGURATION] PASS'
+    Write-Host '[TEST_CONFIGURATION] UNVERIFIED'
     Write-Host "configuration_fingerprint: $expectedFingerprint"
     Write-Host 'next: use the canonical environment verifier before orchestrated run'
     return
   }
 
   Assert-HarnessCertification
+  if ($null -eq $selection -and $Manifest.testCasesContract.path) {
+    $selection = Get-TestFullSelection (Join-Path $TestRoot "changes\$Change") ([string]$Manifest.testCasesContract.path)
+  }
   $runEnvironment = @{
     FLOW_RUN_ID=$runId; FLOW_TEST_EVIDENCE_DIR=$evidenceCurrent; FLOW_RESOLVED_MANIFEST=$resolvedPath
     FLOW_TEST_REPORT_DIR=(Join-Path $evidenceCurrent 'junit'); FLOW_TEST_FILTER=''; FLOW_SCENARIO_IDS=''
   }
   if ($null -ne $selection) {
     $runEnvironment.FLOW_TEST_FILTER = $selection.filter
-    $runEnvironment.FLOW_SCENARIO_IDS = ($selection.scenarioIds -join ',')
+    if ($hasScenarioSelection) { $runEnvironment.FLOW_SCENARIO_IDS = ($selection.scenarioIds -join ',') }
     [IO.File]::WriteAllText((Join-Path $evidenceCurrent 'selection.json'), ($selection | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
     if ((@($resolved.runner.command) -join ' ') -notmatch '\$\{FLOW_TEST_FILTER\}') { throw '[TEST_HARNESS] selected runner must consume the canonical FLOW_TEST_FILTER token' }
   }
   $savedEnvironment = @{}
   try {
     foreach ($key in $runEnvironment.Keys) { $savedEnvironment[$key] = [Environment]::GetEnvironmentVariable($key); [Environment]::SetEnvironmentVariable($key, $runEnvironment[$key]) }
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $runtimeRunner -Command run -ResolvedManifestPath $resolvedPath -ExpectedFingerprint $expectedFingerprint -OutputPath $runtimeResult -StatePath $runtimeState
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $runtimeRunner -Command run -ResolvedManifestPath $resolvedPath -ExpectedFingerprint $expectedFingerprint -OutputPath $runtimeResult -StatePath $runtimeState -SuiteTimeoutMs $SuiteTimeoutMs
     $runtimeExit = $LASTEXITCODE
   } finally { foreach ($key in $savedEnvironment.Keys) { [Environment]::SetEnvironmentVariable($key, $savedEnvironment[$key]) } }
   if (-not (Test-Path -LiteralPath $runtimeResult -PathType Leaf)) { throw '[TEST_HARNESS] v2 lifecycle runner did not produce a structured result' }
@@ -702,7 +707,7 @@ function Invoke-V2Command($Manifest) {
 - skipped: $skipped
 - report_availability: $reportAvailability
 - flow_completed: false
-- fullSuite: $($null -eq $selection)
+- fullSuite: $(-not $hasScenarioSelection)
 - scenarioIds: $($ScenarioIds -join ',')
 "@ | Set-Content -LiteralPath $indexPath -Encoding utf8
   if (-not [string]::IsNullOrWhiteSpace($StructuredResultPath)) {
@@ -710,10 +715,10 @@ function Invoke-V2Command($Manifest) {
     if (-not (Test-Path -LiteralPath $structuredParent -PathType Container)) { [void](New-Item -ItemType Directory -Path $structuredParent -Force) }
     $structured = [ordered]@{
       schemaVersion=1; status=$status; exitCode=$(if ($status -eq 'PASS') { 0 } else { 1 }); phase=$(if ($status -eq 'PASS') { 'RUNNER_COMPLETED' } else { 'RUNNER_FAILED' })
-      flowRunId=$env:FLOW_EXECUTION_RUN; executionKey=$env:FLOW_EXECUTION_KEY
+      runId=$runId; flowRunId=$env:FLOW_EXECUTION_RUN; executionKey=$env:FLOW_EXECUTION_KEY
       primaryFailure=$runtimeReport.primaryFailure
       classification=[string]$runtimeReport.failureCategory; rawEvidencePath=$indexPath; configurationFingerprint=$expectedFingerprint
-      fullSuite=($null -eq $selection); scenarioIds=@($ScenarioIds); flow_completed=$false
+      fullSuite=(-not $hasScenarioSelection); scenarioIds=@($selection.scenarioIds); flow_completed=$false
       cleanup=[ordered]@{ attempted=$true; succeeded=(-not (Test-Path -LiteralPath $runtimeState) -and @($runtimeReport.steps | Where-Object { $_.phase -eq 'cleanup' -and $_.result -ne 'PASS' }).Count -eq 0); retainedState=(Test-Path -LiteralPath $runtimeState); command=".\scripts\system-test.ps1 cleanup -Change $Change" }
       counts=[ordered]@{ passed=$passed; failed=$failed; skipped=$skipped; expectedMethodCount=$(if ($selection) { $selection.expectedMethodCount } else { $null }); observedTests=($passed + $failed + $skipped); reportAvailability=$reportAvailability; raw=$runtimeResult }
     }

@@ -5,6 +5,8 @@ description: 使用 system-test manifest runner 执行 Flow change 的 API/UI/E2
 
 # Codex Flow 系统测试执行
 
+声明、实现和审核存储就绪检查及恢复旧需求时，读取 [test-readiness.md](../flow-codex-core/references/test-readiness.md)，核对实际数据源、只读报告必需项和当前 worktree 受控认证能力。
+
 进入运行按 `../flow-codex-core/references/test-observation.md` 记录 execution，离开时记录下一阶段或暂停；计时异常不阻断执行。
 
 

@@ -14,6 +14,10 @@ $harnessCertification = Join-Path $harnessRoot 'self-test\controller-certificati
 $harnessSelfTestReport = Join-Path $harnessRoot 'self-test\controller-self-test.json'
 & $harnessSelfTest -HarnessRoot $harnessRoot -ReportPath $harnessSelfTestReport -RuntimeExecutable 'powershell.exe'
 & $harnessCertifier certify -HarnessRoot $harnessRoot -CertificationPath $harnessCertification -SelfTestReport $harnessSelfTestReport -HarnessVersion 'controller-test'
+$controlledReport=Join-Path $harnessRoot 'self-test/controller-controlled.json'
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $harnessRoot 'self-test/invoke-controlled-self-test.ps1') -HarnessRoot $harnessRoot -ControlPlaneRoot (Split-Path -Parent $PSScriptRoot) -CertificationPath $harnessCertification -ReportPath $controlledReport
+if ($LASTEXITCODE -ne 0) { throw 'Controller fixture controlled certification failed' }
+& $harnessCertifier certify -HarnessRoot $harnessRoot -CertificationPath $harnessCertification -SelfTestReport $harnessSelfTestReport -ControlledReport $controlledReport -HarnessVersion 'controller-test'
 $harness = (& $harnessCertifier revision -HarnessRoot $harnessRoot | Select-Object -Last 1).Trim()
 
 function Invoke-Git([string]$Repository, [string[]]$Arguments) {

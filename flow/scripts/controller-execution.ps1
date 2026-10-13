@@ -1,5 +1,6 @@
 # Functions are loaded inside the canonical controller. All writes use its signed,
 # atomic state; reports are immutable attachments, never an alternative state file.
+. (Join-Path $PSScriptRoot '../templates/system-test/scripts/test-readiness-contract.ps1')
 function Save-ExecutionEvidence([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { Stop-Controller 'ERROR_EVIDENCE' "Missing evidence: $Path" }
     $hash = Get-FileHashValue $Path
@@ -32,6 +33,10 @@ function Get-ExecutionBinding($State) {
     $certifier=Join-Path $State.harnessCertification.root 'scripts/harness-certification.ps1'
     $harnessRevision=(& $certifier revision -HarnessRoot $State.harnessCertification.root | Select-Object -Last 1).Trim()
     $cert = Assert-HarnessCertification $State.harnessCertification.root $State.harnessCertification.path $harnessRevision
+    . (Join-Path $PSScriptRoot '../templates/system-test/scripts/test-readiness-contract.ps1')
+    try { Assert-TestControlledCapability $State $StatePath $PSScriptRoot; Assert-TestFixtureSchema $manifest -Required }
+    catch { Stop-Controller 'ERROR_HARNESS_CAPABILITY' $_.Exception.Message }
+    if ($resolved.PSObject.Properties.Name -notcontains 'fixtureSchema') { Stop-Controller 'ERROR_READINESS_CONTRACT' 'Re-resolve the manifest with its reviewed fixtureSchema before execution' }
     $binding = [pscustomobject]@{
         test=(Get-GitHead $repo); sut=(Get-GitHead ([string]$State.repositories.sut)); harness=$harnessRevision
         configuration=[string]$resolved.configurationFingerprint; resolvedHash=(Get-FileHashValue $resolvedPath)
@@ -213,6 +218,12 @@ function Rebind-TestRepositories($State,$Report) {
             if((Test-Path -LiteralPath $oldReceipt -PathType Leaf) -and (Test-PathWithin $oldReceipt $oldRoot)){
                 $cert=Read-StructuredJson $oldReceipt 'existing harness certification'
                 $paths=@($oldReceipt)+@(Join-Path $oldRoot $cert.selfTestReportPath)+@($cert.scenarioEvidence | ForEach-Object {Join-Path $oldRoot $_.path})
+                if ($cert.controlled) {
+                    $controlledPath=Get-CanonicalPath (Join-Path $oldRoot $cert.controlled.reportPath)
+                    if (-not (Test-PathWithin $controlledPath $oldRoot)) { Stop-Controller 'ERROR_EVIDENCE' 'Controlled certification report escapes its old harness root' }
+                    $controlled=Read-StructuredJson $controlledPath 'existing controlled certification'
+                    $paths+=@($controlledPath)+@($controlled.evidence | ForEach-Object {Join-Path $oldRoot $_.path})
+                }
                 foreach($source in $paths){
                     $source=Get-CanonicalPath $source
                     if(-not (Test-PathWithin $source $oldRoot)){Stop-Controller 'ERROR_EVIDENCE' 'Certification evidence escapes its old harness root'}
@@ -458,6 +469,8 @@ function Invoke-Execution($State) {
             $report.testRevision -ne $cycle.binding.test -or $report.sutRevision -ne $cycle.binding.sut -or $report.harnessRevision -ne $cycle.binding.harness -or $report.configurationFingerprint -ne $cycle.binding.configuration -or @($report.steps).Count -eq 0) {
             Stop-Controller 'ERROR_ENVIRONMENT_REPORT' 'Need the actual environment verifier report for this candidate'
         }
+        $resolved=Get-Content -LiteralPath (Join-Path $State.repositories.systemTest "changes/$($State.changeName)/resolved-manifest.json") -Raw -Encoding utf8 | ConvertFrom-Json
+        try { Assert-TestStaticReport $resolved $report } catch { Stop-Controller 'ERROR_ENVIRONMENT_REPORT' $_.Exception.Message }
         $cycle | Add-Member -Force -NotePropertyName environment -NotePropertyValue (Save-ExecutionEvidence $ReportPath)
         if ($report.result -ne 'PASS') {
             $cycle.repairs += [pscustomobject]@{at=[DateTime]::UtcNow.ToString('o');reason='Environment preflight failed; diagnose the recorded failing checks before resume';evidence=$cycle.environment}
@@ -498,7 +511,14 @@ function Invoke-Execution($State) {
             $stages=@($runtime.steps | Where-Object { $_.elapsedSeconds -ge 0 } | Group-Object phase | ForEach-Object { [pscustomobject]@{phase=$_.Name;seconds=[Math]::Round(($_.Group | Measure-Object elapsedSeconds -Sum).Sum,3)} })
         }
         $cycle.cleanupRequired=($report.cleanup.succeeded -ne $true -or $report.cleanup.retainedState -eq $true)
-        $passed=($report.status -eq 'PASS' -and -not $cycle.cleanupRequired -and [int]$report.counts.failed -eq 0 -and [int]$report.counts.skipped -eq 0 -and [int]$report.counts.passed -gt 0)
+        if ($report.status -eq 'PASS') {
+            $resolved=Get-Content -LiteralPath (Join-Path $State.repositories.systemTest "changes/$($State.changeName)/resolved-manifest.json") -Raw -Encoding utf8 | ConvertFrom-Json
+            if ($resolved.PSObject.Properties.Name -contains 'fixtureSchema') {
+                try { Assert-TestReadinessReport $resolved $runtime.readiness $report.runId @($run.scenarioIds) }
+                catch { Stop-Controller 'ERROR_RUNTIME_READINESS' $_.Exception.Message }
+            }
+        }
+        $passed=($report.status -eq 'PASS'  -and -not $cycle.cleanupRequired -and [int]$report.counts.failed -eq 0 -and [int]$report.counts.skipped -eq 0 -and [int]$report.counts.passed -gt 0)
         $State.runs += [pscustomobject]@{ runId=$run.runId; executionKey=$run.executionKey; scenarioIds=@($run.scenarioIds); review=$run.review; result=$(if ($passed) {'pass'} else {'fail'}); evidence=$saved; startedAt=$run.startedAt; firstBusinessAssertionAt=$firstAssertion; at=[DateTime]::UtcNow.ToString('o'); durationSeconds=[int]([DateTime]::UtcNow-[DateTime]::Parse($run.startedAt).ToUniversalTime()).TotalSeconds; stages=$stages; primaryFailure=$report.primaryFailure; failureCategory=$report.classification; cleanupRequired=$cycle.cleanupRequired }
         $State.activeRun=$null
         Set-Phase $State $(if ($passed) {'TEST_EXECUTED_PASS'} else {'TEST_EXECUTED_FAIL'}) 'selected run reconciled; result semantic review still required'

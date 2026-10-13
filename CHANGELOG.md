@@ -8,6 +8,13 @@
 
 ## [Unreleased]
 
+### 集成测试真实就绪与受控认证（2026-10-13）
+
+- v2 fixtureSchema 绑定实际配置数据源和锁定来源，进入 resolved 指纹；静态条件报告明确真实就绪尚未检查。
+- prepare 先只读检查 MySQL/PG 表列约束及 Mongo 集合索引，逐项证据完整通过后才启动 SUT；controller 再核对运行绑定及必需项。
+- 保留旧 14 项认证，新增实际 facade/controller/runner/finish 的隔离能力认证；环境准备前检查能力、解释器与依赖。
+- 存量需求保留分支和历史，通过可移植框架提交、目标文件重新认证与 revise/review-design/resume 接纳；不自动续预算或启动业务集成。仅更新 Codex 运行资源。
+
 ### 项目环境区分原生上传夹具（2026-10-12）
 
 - 既有 Python 文件上传接收器由 runner 校验、启动和清理，不再错误要求 Docker 容器登记；中间件 managed 替代及 Docker 上传进程仍拒绝。增加对应回归检查。

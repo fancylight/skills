@@ -1,4 +1,4 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param(
     [ValidateSet('run','cleanup')] [string]$Command = 'run',
     [string]$ResolvedManifestPath,
@@ -27,6 +27,7 @@ $prepareAttempted = $false
 $runStartedAt=[datetime]::UtcNow
 $cleanupMode = $false
 $primaryFailure = $null
+$readinessReport = $null
 $stepClock=[DateTime]::UtcNow
 
 function Get-BudgetTimeout([int]$Requested) {
@@ -228,6 +229,7 @@ function Assert-ContractIntegrity($Resolved) {
         suts=@($Resolved.suts | ForEach-Object { [ordered]@{ id=$_.id; repository=$_.repository; lifecycle=$_.lifecycle; startContract=$_.startContract; healthProbe=$_.healthProbe } })
         runner=[ordered]@{ workingDirectory=[string]$Resolved.runner.workingDirectory; command=@($Resolved.runner.command); failureCategory=[string]$Resolved.runner.failureCategory; prepare=@($Resolved.runner.prepare); cleanup=@($Resolved.runner.cleanup) }
     }
+    if ($Resolved.PSObject.Properties.Name -contains 'fixtureSchema') { $contract.fixtureSchema=@($Resolved.fixtureSchema) }
     if ($Resolved.runner.check) { $contract.runner.check=@($Resolved.runner.check) }
     $contractHash = Get-StringHash ($contract | ConvertTo-Json -Depth 16 -Compress)
     $fingerprintInput = [ordered]@{
@@ -254,7 +256,7 @@ if ($Command -eq 'cleanup') {
     if (Test-Path -LiteralPath $runtimeStatePath -PathType Leaf) {
         try { $staleState = Get-Content -LiteralPath $runtimeStatePath -Raw -Encoding utf8 | ConvertFrom-Json }
         catch { $staleState = $null; $cleanupPass = $false }
-        if ($null -ne $staleState -and [int]$staleState.schemaVersion -eq 1) {
+        if ($null -ne $staleState -and [int]$staleState.schemaVersion -eq 1 -and $null -ne $staleState.processes) {
             $staleProcesses = @($staleState.processes)
             for ($staleIndex = $staleProcesses.Count - 1; $staleIndex -ge 0; $staleIndex--) {
                 $record = $staleProcesses[$staleIndex]
@@ -263,6 +265,7 @@ if ($Command -eq 'cleanup') {
                 if (-not $stopped) { $cleanupPass = $false }
             }
         }
+        if ($null -eq $staleState -or [int]$staleState.schemaVersion -ne 1 -or $null -eq $staleState.processes) { $cleanupPass=$false }
         if ($cleanupPass) { Remove-Item -LiteralPath $runtimeStatePath -Force }
     }
     $cleanupReport = [ordered]@{ schemaVersion=1; result=$(if ($cleanupPass) { 'PASS' } else { 'BLOCKED' }); mode='resolved-environment-cleanup'; steps=@($cleanupSteps) }
@@ -273,6 +276,10 @@ if ($Command -eq 'cleanup') {
 
 if ([string]::IsNullOrWhiteSpace($ResolvedManifestPath) -or [string]::IsNullOrWhiteSpace($ExpectedFingerprint)) {
     throw 'run requires ResolvedManifestPath and ExpectedFingerprint'
+}
+
+if (Test-Path -LiteralPath $runtimeStatePath) {
+    throw 'existing owned-process state must be resolved before another run; state was retained'
 }
 
 try {
@@ -322,6 +329,12 @@ try {
     $logDirectory = Join-Path ([IO.Path]::GetTempPath()) ('.flow-runtime-' + [guid]::NewGuid().ToString('N'))
     [void](New-Item -ItemType Directory -Path $logDirectory -Force)
 
+    if (@($resolved.runner.check | Where-Object { $_ }).Count -gt 0) {
+        $check=@($resolved.runner.check)
+        $checkExit=Invoke-OwnedCommand 'dependency-check' ([string]$check[0]) @($check | Select-Object -Skip 1) $testRoot $logDirectory
+        if($checkExit -ne 0){Stop-Run 'TEST_HARNESS' "Actual runtime dependency check failed (exit $checkExit); repair the declared interpreter/dependencies before starting services"}
+        Add-Step 'dependency-check' 'dependency-check' 'PASS' 'NONE' 'Actual declared runtime dependency command succeeded; no business readiness claimed'
+    }
     $projectPolicy = Find-ProjectEnvironmentPolicy $resolved
     if ($projectPolicy) {
         $preparation = Invoke-ProjectEnvironmentPrepare -Resolved $resolved -PolicyPath $projectPolicy -Ensure
@@ -329,12 +342,6 @@ try {
         [IO.File]::WriteAllText($preparationPath, ($preparation | ConvertTo-Json -Depth 12), [Text.UTF8Encoding]::new($false))
         if ($preparation.result -ne 'INPUTS_ACCEPTED') { Stop-Run 'CONFIG_INFRA' "Project environment needs targeted repair; see $preparationPath. No business input was submitted; do not create replacement containers." }
         Add-Step 'project-environment' 'preparation' 'PASS' 'NONE' 'Approved existing middleware selected; protocol/configuration/SUT readiness is checked next'
-    }
-    if (@($resolved.runner.check | Where-Object { $_ }).Count -gt 0) {
-        $check=@($resolved.runner.check)
-        $checkExit=Invoke-OwnedCommand 'dependency-check' ([string]$check[0]) @($check | Select-Object -Skip 1) $testRoot $logDirectory
-        if($checkExit -ne 0){Stop-Run 'TEST_HARNESS' "Actual runtime dependency check failed (exit $checkExit); repair the declared interpreter/dependencies before starting services"}
-        Add-Step 'dependency-check' 'dependency-check' 'PASS' 'NONE' 'Actual declared runtime dependency command succeeded; no business readiness claimed'
     }
     foreach ($resourceId in @($resolved.executionOrder)) {
         $null=Get-BudgetTimeout $StartupTimeoutMs
@@ -372,8 +379,22 @@ try {
         $prepareAttempted = $true
         $prepare = @($resolved.runner.prepare)
         $prepareExit = Invoke-OwnedCommand 'fixture-prepare' ([string]$prepare[0]) @($prepare | Select-Object -Skip 1) $testRoot $logDirectory
+        if ($resolved.PSObject.Properties.Name -contains 'fixtureSchema') {
+            $readinessPath=Join-Path $outputParent 'preparation-report.json'
+            if (-not (Test-Path -LiteralPath $readinessPath -PathType Leaf)) { Stop-Run 'TEST_HARNESS' 'prepare did not produce preparation-report.json' }
+            $readinessReport=Get-Content -LiteralPath $readinessPath -Raw -Encoding utf8 | ConvertFrom-Json
+            try { Assert-TestReadinessReport $resolved $readinessReport $env:FLOW_RUN_ID @(([string]$env:FLOW_SCENARIO_IDS).Split(',') | Where-Object { $_ }) }
+            catch { $category=if ($_.Exception.Message -match '^\[([A-Z_]+)\]') { $Matches[1] } else { 'TEST_HARNESS' }; Stop-Run $category $_.Exception.Message }
+        }
         if ($prepareExit -ne 0) { Stop-Run $(if ($prepareExit -eq 78) { 'CONFIG_INFRA' } else { 'TEST_HARNESS' }) "fixture contract preparation failed (exit code $prepareExit)" }
         Add-Step 'fixture-prepare' 'prepare' 'PASS' 'NONE' 'fixture contracts registered and verified before SUT startup'
+    }
+    if ($resolved.PSObject.Properties.Name -contains 'fixtureSchema') {
+        if (@($resolved.fixtureSchema).Count -gt 0 -and $null -eq $readinessReport) { Stop-Run 'TEST_HARNESS' 'Storage readiness was not checked' }
+        if ($null -eq $readinessReport) {
+            $readinessReport=[ordered]@{schemaVersion=1;mode='runtime-readiness';result='PASS';configurationFingerprint=$resolved.configurationFingerprint;executionContractHash=$resolved.executionContractHash;runId=$env:FLOW_RUN_ID;scenarioIds=@(([string]$env:FLOW_SCENARIO_IDS).Split(',') | Where-Object { $_ });checks=@()}
+        }
+        Add-Step 'runtime-readiness' 'readiness' 'PASS' 'NONE' 'Every declared storage prerequisite passed before SUT startup'
     }
     foreach ($sut in @($resolved.suts)) {
         $health = Get-ProbeById $resolved ([string]$sut.healthProbe)
@@ -481,6 +502,7 @@ try {
         }
     }
     $report = [ordered]@{
+        readiness=$readinessReport; runId=$env:FLOW_RUN_ID
         businessMetrics=$businessMetrics
         schemaVersion=1; result=$result; mode='resolved-environment-runtime'; configurationFingerprint=$ExpectedFingerprint
         fullSuite=[string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable('FLOW_SCENARIO_IDS'))

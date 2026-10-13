@@ -120,6 +120,7 @@ function Write-ReportAndExit([bool]$Pass, [string]$Summary) {
         sutRevision=$(if ($null -ne $script:state) { [string]$script:state.revisions.sut } else { '' })
         harnessRevision=$(if ($null -ne $script:state) { [string]$script:state.revisions.harness } else { '' })
         configurationFingerprint=$(if ($null -ne $script:state) { [string]$script:state.configurationFingerprint } else { '' })
+        scope='static-prerequisites'; runtimeReadiness='NOT_CHECKED'; executionContractHash=[string]$resolved.executionContractHash
         summary=$Summary; steps=@($steps); blockers=@($blockers)
     }
     $parent = Split-Path -Parent (Get-CanonicalPath $OutputPath)
@@ -164,6 +165,7 @@ try {
         suts=@($resolved.suts | ForEach-Object { [ordered]@{ id=$_.id; repository=$_.repository; lifecycle=$_.lifecycle; startContract=$_.startContract; healthProbe=$_.healthProbe } })
         runner=[ordered]@{ workingDirectory=[string]$resolved.runner.workingDirectory; command=@($resolved.runner.command); failureCategory=[string]$resolved.runner.failureCategory; prepare=@($resolved.runner.prepare); cleanup=@($resolved.runner.cleanup) }
     }
+    if ($resolved.PSObject.Properties.Name -contains 'fixtureSchema') { $executionContract.fixtureSchema=@($resolved.fixtureSchema) }
     if ($resolved.runner.check) { $executionContract.runner.check=@($resolved.runner.check) }
     $actualExecutionContractHash = Get-StringHash ($executionContract | ConvertTo-Json -Depth 16 -Compress)
     $fingerprintInput = [ordered]@{
@@ -233,7 +235,9 @@ try {
                     try {
                         if ($remaining -le 0) { throw 'Execution budget exhausted before artifact verification' }
                         $checkProcess=Start-Process powershell.exe -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"'+$sut.startContract+'"'),'-ValidateOnly') -WindowStyle Hidden -PassThru -RedirectStandardOutput $checkOutput -RedirectStandardError $checkError
+                        $null=$checkProcess.Handle
                         if (-not $checkProcess.WaitForExit([int][Math]::Min(30000,$remaining))) { Stop-Process -Id $checkProcess.Id -Force; throw 'Read-only artifact verification timed out' }
+                        $checkProcess.Refresh()
                         if ($checkProcess.ExitCode -ne 0) { throw 'Read-only artifact verification failed; inspect the pinned source revision, build receipt, JDK and artifact hash' }
                         Add-Step 'sut-artifact' 'preflight' 'PASS' 'NONE' 'Read-only startup contract verified the actual pinned artifact' ([string]$sut.id)
                     } catch {
@@ -269,18 +273,7 @@ try {
         Add-Step 'environment-file' 'preflight' 'PASS' 'NONE' 'environment file exists; values were not recorded'
     }
 
-    $requiredRefs = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-    foreach ($probe in @($resolved.probes | Where-Object { $_.stage -eq 'preflight' })) {
-        foreach ($name in @('hostRef','portRef','urlRef','connectionRef','clientRef')) {
-            if ($probe.PSObject.Properties.Name -contains $name -and -not [string]::IsNullOrWhiteSpace([string]$probe.$name)) { [void]$requiredRefs.Add([string]$probe.$name) }
-        }
-    }
-    foreach ($target in @($resolved.configuration.targets)) {
-        if (Test-Path -LiteralPath ([string]$target.absoluteFile) -PathType Leaf) {
-            $content = Get-Content -LiteralPath ([string]$target.absoluteFile) -Raw -Encoding utf8
-            foreach ($match in [regex]::Matches($content, '\$\{(?<name>[A-Z][A-Z0-9_]*)\}')) { [void]$requiredRefs.Add($match.Groups['name'].Value) }
-        }
-    }
+    $requiredRefs = @(Get-TestRequiredReferences $resolved)
     foreach ($reference in @($requiredRefs | Sort-Object)) {
         $referenceId = (Get-StringHash $reference).Substring(0, 12)
         if ([string]::IsNullOrWhiteSpace((Get-ReferenceValue $reference $environmentValues))) { Add-Step "reference-$referenceId" 'preflight' 'BLOCKED' 'CONFIG_INFRA' 'required reference is not provided' }

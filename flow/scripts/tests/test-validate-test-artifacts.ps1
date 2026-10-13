@@ -82,7 +82,7 @@ try {
 
     New-Fixture 'valid-v2' $false
     $v2ManifestPath = Join-Path $work 'changes/valid-v2/manifest.yaml'
-    $v2 = [ordered]@{schemaVersion=2;stage='design';testAuthorization=@{ceiling='design';grantedBy='user'};testCasesContract=@{path='test-cases.generated.json'};environment=@{id='local';descriptor='config/environments/local.json'};configuration=@{ownership='human';targets=@(@{application='sample';profile='dev'})};suts=@(@{id='sample'});harness=@{revision='fixture'};runner=@{command=@('mvn','test')}}
+    $v2 = [ordered]@{schemaVersion=2;stage='design';fixtureSchema=@();testAuthorization=@{ceiling='design';grantedBy='user'};testCasesContract=@{path='test-cases.generated.json'};environment=@{id='local';descriptor='config/environments/local.json'};configuration=@{ownership='human';targets=@(@{application='sample';profile='dev'})};suts=@(@{id='sample'});harness=@{revision='fixture'};runner=@{command=@('mvn','test')}}
     $v2 | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $v2ManifestPath -Encoding utf8
     $v2ResolvedPath = Join-Path $work 'changes/valid-v2/resolved-manifest.json'
     @{sourceManifestSchemaVersion=2;inputs=@{manifest=@{sha256=(Get-FileHash -LiteralPath $v2ManifestPath).Hash.ToLowerInvariant()}}} | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $v2ResolvedPath -Encoding utf8

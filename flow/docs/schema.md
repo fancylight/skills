@@ -493,6 +493,8 @@ capabilityFingerprint:
 来源必须由用户确认，probe 只能为单次最小只读连接或 metadata 检查。失败输出 `[TEST_CONFIGURATION] BLOCKED` 与
 `STOP_AWAIT_HUMAN_CONFIGURATION`，不得自行修配置、切换来源或继续实现。
 
+Codex v2 的 `fixtureSchema`、静态/真实就绪报告与受控认证结构见 [test-readiness.md](../../codex/skills/flow-codex-core/references/test-readiness.md)。存储声明必须是完整数组（无存储时为 `[]`），不再接受仅含 engine 的声明。旧入口认证不证明新增受控能力。
+
 manifest 还须记录 `requiredEnvBySuite`、`environmentContract`、`wireMockContracts`、`fixtureSchema`、
 `requiredScenarioCount`、`expectedTestMethodCount`、`expectedReportClasses`、`runner.command`（token array）、
 `integrationDecisions`、`excelAssertions` 和 `implementationVerification`。implementation PASS、execution 授权、配置契约

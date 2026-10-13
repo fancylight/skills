@@ -5,6 +5,8 @@ description: 在 system-test 仓按已验证的 test-design、test-plan 和 mani
 
 # Codex Flow 集成测试编码
 
+声明、实现和审核存储就绪检查及恢复旧需求时，读取 [test-readiness.md](../flow-codex-core/references/test-readiness.md)，核对实际数据源、只读报告必需项和当前 worktree 受控认证能力。
+
 进入本技能先按 `../flow-codex-core/references/test-observation.md` 记录阶段 `implementation`；阶段切换、暂停、恢复与交付由 Agent 调用计时入口，运行细分由 runner 生成。计时异常只警告，不阻断测试。
 
 

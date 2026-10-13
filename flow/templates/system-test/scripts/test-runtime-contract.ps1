@@ -1,4 +1,5 @@
 # Shared runtime input and selected-scenario rules. No configuration values are emitted.
+. (Join-Path $PSScriptRoot 'test-readiness-contract.ps1')
 function Get-TestConfigurationContentHash([string]$Path, [string]$Ownership, [string]$Repository) {
     $humanLocal = $false
     if ($Ownership -eq 'human' -and -not [string]::IsNullOrWhiteSpace($Repository)) {
@@ -84,6 +85,18 @@ function Get-TestScenarioSelection([string]$ChangeRoot, [string]$DerivedPath, [s
         $selected.Add([ordered]@{ id=$id; filter=$expected; testClass=[string]$method[0].testClass; testMethod=[string]$method[0].testMethod })
     }
     return [ordered]@{ schemaVersion=1; fullSuite=$false; scenarioIds=$ids; methods=@($selected); expectedMethodCount=$selected.Count; filter=(@($selected | ForEach-Object { $_.filter }) -join ','); sourceSha256=[string]$contract.source.sha256 }
+}
+
+function Get-TestFullSelection([string]$ChangeRoot, [string]$DerivedPath) {
+    $root = [IO.Path]::GetFullPath($ChangeRoot).TrimEnd('\','/')
+    $path = [IO.Path]::GetFullPath((Join-Path $root $DerivedPath))
+    if (-not $path.StartsWith($root + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'SCENARIO_SELECTION_PATH' }
+    $contract = Get-Content -LiteralPath $path -Raw -Encoding utf8 | ConvertFrom-Json
+    $ids = @($contract.runnerFilters | ForEach-Object { [string]$_.id })
+    $selection = Get-TestScenarioSelection $ChangeRoot $DerivedPath $ids
+    if ($selection.expectedMethodCount -ne [int]$contract.expectedTestMethodCount) { throw 'SCENARIO_FULL_COUNT_MISMATCH' }
+    $selection.fullSuite = $true
+    return $selection
 }
 
 function Get-SelectedTestResults($Selection, [string]$ReportDirectory, [switch]$AllowNonPassing) {

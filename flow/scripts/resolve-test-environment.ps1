@@ -356,6 +356,16 @@ foreach ($resourceId in $resourceOrder) {
     })
 }
 
+Assert-TestFixtureSchema $manifest
+foreach ($item in @($manifest.fixtureSchema | Where-Object { $_ })) {
+    $sourceSut=@($resolvedSuts | Where-Object id -eq $item.source.sut)[0]
+    foreach ($source in @($item.source.paths)) {
+        $sourcePath=Get-CanonicalPath (Join-Path $sourceSut.repository $source)
+        if (-not (Test-PathWithin $sourcePath $sourceSut.repository) -or -not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) { Stop-Resolver 'FIXTURE_SCHEMA_SOURCE' "Missing pinned schema authority for $($item.id)" }
+    }
+    $fixturePath=Get-CanonicalPath (Join-Path $testRepo $item.fixtureSource)
+    if (-not (Test-PathWithin $fixturePath $testRepo) -or -not (Test-Path -LiteralPath $fixturePath -PathType Leaf)) { Stop-Resolver 'FIXTURE_SCHEMA_SOURCE' "Missing fixture source for $($item.id)" }
+}
 $manifestHash = Get-FileHashLower $manifestFile
 $descriptorHash = Get-FileHashLower $descriptorFile
 $cleanupPlan = @($resolvedResources | Where-Object { $_.lifecycle -eq 'managed' } | ForEach-Object { $_.id })
@@ -367,6 +377,7 @@ $executionContract = [ordered]@{
     suts=@($resolvedSuts | ForEach-Object { [ordered]@{ id=$_.id; repository=$_.repository; lifecycle=$_.lifecycle; startContract=$_.startContract; healthProbe=$_.healthProbe } })
     runner=[ordered]@{ workingDirectory=$runnerWorkingDirectory; command=$runnerCommand; failureCategory=$runnerFailureCategory; prepare=@($manifest.runner.prepare); cleanup=@($manifest.runner.cleanup) }
 }
+if ($manifest.PSObject.Properties.Name -contains 'fixtureSchema') { $executionContract.fixtureSchema=@($manifest.fixtureSchema) }
 if ($manifest.runner.check) { $executionContract.runner.check=@($manifest.runner.check) }
 $executionContractHash = Get-StringHash ($executionContract | ConvertTo-Json -Depth 16 -Compress)
 $fingerprintInput = [ordered]@{
@@ -399,6 +410,7 @@ $resolved = [ordered]@{
     configurationFingerprint=$fingerprint
 }
 
+if ($manifest.PSObject.Properties.Name -contains 'fixtureSchema') { $resolved.fixtureSchema=@($manifest.fixtureSchema) }
 if ($manifest.runner.check) { $resolved.runner.check=@($manifest.runner.check) }
 Assert-NoJsonSecrets $resolved 'resolvedManifest'
 $outputParent = Split-Path -Parent $resolvedOutput

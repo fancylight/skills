@@ -1,4 +1,4 @@
-# Controller contract tests. Synthetic runner receipts test state transitions;
+﻿# Controller contract tests. Synthetic runner receipts test state transitions;
 # they are not evidence that a business scenario or semantic review passed.
 # A data-level counterexample demonstrates why equal-ID fixtures are self-proving.
 # These are generic ownership/resource concepts, not a variable-name checker.
@@ -12,12 +12,13 @@ $slice=New-LeasedCase 'slice' 'slice-change'
 $changeRoot=Join-Path $slice.repo 'changes/slice-change'
 [void](New-Item -ItemType Directory -Force -Path (Join-Path $slice.repo 'scripts'))
 Copy-Item -LiteralPath (Join-Path $harnessSource 'scripts/test-runtime-contract.ps1') -Destination (Join-Path $slice.repo 'scripts/test-runtime-contract.ps1')
+Copy-Item -LiteralPath (Join-Path $harnessSource 'scripts/test-readiness-contract.ps1') -Destination (Join-Path $slice.repo 'scripts/test-readiness-contract.ps1')
 $casesPath=Join-Path $changeRoot 'test-cases.yaml'
 Set-Content -LiteralPath $casesPath -Value 'canonical fixture' -Encoding utf8
 $caseHash=(Get-FileHash $casesPath -Algorithm SHA256).Hash.ToLowerInvariant()
 @{kind='flow-test-cases-derived';source=@{path='test-cases.yaml';sha256=$caseHash};runnerFilters=@(@{id='first';filter='sample.Test#first'},@{id='second';filter='sample.Test#second'});failureObservability=@(@{id='first';testClass='sample.Test';testMethod='first'},@{id='second';testClass='sample.Test';testMethod='second'})} | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $changeRoot 'contract.json') -Encoding utf8
-@{schemaVersion=2;testCasesContract=@{path='contract.json'}} | ConvertTo-Json | Set-Content (Join-Path $changeRoot 'manifest.yaml') -Encoding utf8
-@{configurationFingerprint='config-a'} | ConvertTo-Json | Set-Content (Join-Path $changeRoot 'resolved-manifest.json') -Encoding utf8
+@{schemaVersion=2;fixtureSchema=@();testCasesContract=@{path='contract.json'}} | ConvertTo-Json | Set-Content (Join-Path $changeRoot 'manifest.yaml') -Encoding utf8
+@{configurationFingerprint='config-a';executionContractHash='contract-a';fixtureSchema=@();configuration=@{targets=@()};suts=@();resources=@();probes=@()} | ConvertTo-Json | Set-Content (Join-Path $changeRoot 'resolved-manifest.json') -Encoding utf8
 Invoke-Git $slice.repo @('add','.') | Out-Null
 Invoke-Git $slice.repo @('commit','--quiet','-m','fixture') | Out-Null
 Assert-Controller { & $controller execution -Action prepare -StatePath $slice.state -ScenarioIds first } $true 'bindingKey' 'prepare-slice'
@@ -37,6 +38,12 @@ $review.result='PASS'
 $review | ConvertTo-Json -Depth 8 | Set-Content $reviewPath -Encoding utf8
 Assert-Controller { & $controller execution -Action review -StatePath $slice.state -ReportPath $reviewPath }
 $environmentPath=Join-Path $root 'slice-environment.json'
+function Write-SyntheticStaticReport {
+    $resolvedFixture=Get-Content (Join-Path $changeRoot 'resolved-manifest.json') -Raw | ConvertFrom-Json
+    . (Join-Path $harnessSource 'scripts/test-readiness-contract.ps1')
+    $steps=@(Get-TestStaticCheckKeys $resolvedFixture | ForEach-Object { $parts=$_.Split('|'); @{stepId=$parts[0];resourceId=$parts[1];result='PASS'} })
+    @{mode='environment';scope='static-prerequisites';runtimeReadiness='NOT_CHECKED';executionContractHash=$resolvedFixture.executionContractHash;result='PASS';testRevision=$binding.test;sutRevision=$binding.sut;harnessRevision=$binding.harness;configurationFingerprint=$binding.configuration;steps=$steps} | ConvertTo-Json -Depth 8 | Set-Content $environmentPath -Encoding utf8
+}
 $binding=$prepared.execution.binding
 @{mode='environment';result='BLOCKED';testRevision=$binding.test;sutRevision=$binding.sut;harnessRevision=$binding.harness;configurationFingerprint=$binding.configuration;steps=@(@{result='BLOCKED';detail='missing artifact'})} | ConvertTo-Json -Depth 6 | Set-Content $environmentPath -Encoding utf8
 Assert-Controller { & $controller execution -Action environment -StatePath $slice.state -ReportPath $environmentPath } $true 'BLOCKED' 'environment-failure-preserved'
@@ -46,14 +53,17 @@ $envRepair=Join-Path $root 'environment-repair.json'
 @{result='PASS';review='self';reason='restored missing artifact';evidencePaths=@($environmentPath)} | ConvertTo-Json | Set-Content $envRepair -Encoding utf8
 Assert-Controller { & $controller execution -Action resume -StatePath $slice.state -ReportPath $envRepair } $true 'review-selected-slice' 'environment-repair-resumes'
 Assert-Controller { & $controller execution -Action review -StatePath $slice.state -ReportPath $reviewPath }
-@{mode='environment';result='PASS';testRevision=$binding.test;sutRevision=$binding.sut;harnessRevision=$binding.harness;configurationFingerprint=$binding.configuration;steps=@(@{result='PASS'})} | ConvertTo-Json -Depth 6 | Set-Content $environmentPath -Encoding utf8
+Write-SyntheticStaticReport
 Assert-Controller { & $controller execution -Action environment -StatePath $slice.state -ReportPath $environmentPath }
 Assert-Controller { & $controller execution -Action start -StatePath $slice.state } $true 'runId' 'registered-slice'
 Assert-Controller { & $controller execution -Action start -StatePath $slice.state } $false 'ERROR_SLICE_NOT_READY' 'no-duplicate-delivery'
 $running=Get-Content $slice.state -Raw | ConvertFrom-Json
 $active=$running.activeRun
 [void](New-Item -ItemType Directory -Force -Path (Split-Path -Parent $active.evidence))
-@{flowRunId=$active.runId;executionKey=$active.executionKey;scenarioIds=@('first');status='PASS';classification='NONE';cleanup=@{succeeded=$true;retainedState=$false};counts=@{passed=1;failed=0;skipped=0}} | ConvertTo-Json -Depth 8 | Set-Content $active.evidence -Encoding utf8
+$rawRoot=Join-Path $changeRoot 'evidence'; [void][IO.Directory]::CreateDirectory($rawRoot)
+$rawResult=Join-Path $rawRoot 'runtime.json'
+@{readiness=@{schemaVersion=1;mode='runtime-readiness';result='PASS';runId=$active.runId;scenarioIds=@('first');configurationFingerprint='config-a';executionContractHash='contract-a';checks=@()}} | ConvertTo-Json -Depth 8 | Set-Content $rawResult -Encoding utf8
+@{runId=$active.runId;flowRunId=$active.runId;executionKey=$active.executionKey;scenarioIds=@('first');status='PASS';classification='NONE';cleanup=@{succeeded=$true;retainedState=$false};counts=@{passed=1;failed=0;skipped=0;raw=$rawResult}} | ConvertTo-Json -Depth 8 | Set-Content $active.evidence -Encoding utf8
 Assert-Controller { & $controller execution -Action finish -StatePath $slice.state -ReportPath $active.evidence } $true 'AWAITING_REVIEW' 'runner-not-semantic-pass'
 $resultReview=Join-Path $root 'slice-result-review.json'
 @{runId=$active.runId;bindingKey=$active.executionKey;review='self';reviewer='fixture';result='PASS';summary='fixture result review';evidencePaths=@($active.evidence)} | ConvertTo-Json -Depth 6 | Set-Content $resultReview -Encoding utf8
@@ -70,7 +80,7 @@ Invoke-Git $slice.repo @('commit','--quiet','-m','repair fixture') | Out-Null
 Assert-Controller { & $controller execution -Action resume -StatePath $slice.state -ReportPath $repairPath -ScenarioIds first } $true 'PENDING' 'fixture-repair-resumes'
 $reusedSummary=(& $controller execution -Action status -StatePath $slice.state | Out-String)|ConvertFrom-Json
 if($reusedSummary.scenarios[0].result -ne 'PASS' -or $reusedSummary.complete){throw 'proven dependency reuse failed or became full PASS'}
-@{configurationFingerprint='config-b'}|ConvertTo-Json|Set-Content (Join-Path $changeRoot 'resolved-manifest.json') -Encoding utf8
+@{configurationFingerprint='config-b';executionContractHash='contract-b';fixtureSchema=@();configuration=@{targets=@()};suts=@();resources=@();probes=@()}|ConvertTo-Json|Set-Content (Join-Path $changeRoot 'resolved-manifest.json') -Encoding utf8
 Invoke-Git $slice.repo @('add','.')|Out-Null
 Invoke-Git $slice.repo @('commit','--quiet','-m','repair configuration')|Out-Null
 Assert-Controller { & $controller execution -Action review -StatePath $slice.state -ReportPath $reviewPath } $false 'ERROR_EXECUTION_DRIFT' 'old-review-cannot-cover-new-config'
@@ -93,7 +103,7 @@ $review.bindingKey=$resumed.execution.key
 $review | ConvertTo-Json -Depth 8 | Set-Content $reviewPath -Encoding utf8
 Assert-Controller { & $controller execution -Action review -StatePath $slice.state -ReportPath $reviewPath }
 $binding=$resumed.execution.binding
-@{mode='environment';result='PASS';testRevision=$binding.test;sutRevision=$binding.sut;harnessRevision=$binding.harness;configurationFingerprint=$binding.configuration;steps=@(@{result='PASS'})} | ConvertTo-Json -Depth 6 | Set-Content $environmentPath -Encoding utf8
+Write-SyntheticStaticReport
 Assert-Controller { & $controller execution -Action environment -StatePath $slice.state -ReportPath $environmentPath }
 Assert-Controller { & $controller execution -Action start -StatePath $slice.state } $true 'runId' 'interruption-fixture-registered'
 Assert-Controller { & $controller execution -Action resume -StatePath $slice.state -ReportPath $repairPath } $false 'ERROR_ACTIVE_RUN' 'interruption-needs-diagnosis'

@@ -6,6 +6,7 @@ param(
   [string]$HarnessRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path,
   [string]$CertificationPath = '',
   [string]$SelfTestReport = '',
+  [string]$ControlledReport = '',
   [string]$HarnessVersion = '1'
 )
 
@@ -57,7 +58,7 @@ function Get-RelativePath([string]$Path) {
 }
 
 function Get-HarnessFiles {
-  $relativePaths = @('scripts/system-test.ps1','scripts/run-resolved-environment.ps1','scripts/test-runtime-contract.ps1','scripts/collect-failure-evidence.ps1','scripts/harness-certification.ps1','self-test/invoke-harness-self-test.ps1','self-test/harness-self-test-adapter.ps1')
+  $relativePaths = @('scripts/system-test.ps1','scripts/run-resolved-environment.ps1','scripts/test-runtime-contract.ps1','scripts/test-readiness-contract.ps1','self-test/invoke-controlled-self-test.ps1','self-test/controlled-fixture.ps1','scripts/schema-readiness.py','scripts/collect-failure-evidence.ps1','scripts/harness-certification.ps1','self-test/invoke-harness-self-test.ps1','self-test/harness-self-test-adapter.ps1')
   if (Test-Path -LiteralPath (Join-Path $HarnessRoot 'scripts/project-test-environment.ps1')) { $relativePaths += 'scripts/project-test-environment.ps1' }
   $items = @()
   foreach ($relativePath in $relativePaths) {
@@ -150,6 +151,19 @@ function Assert-Certification {
     $match = @($reportedEvidence | Where-Object { $_.scenarioId -eq $item.scenarioId -and $_.path -eq $item.path })
     if ($match.Count -ne 1 -or $match[0].sha256 -ne $item.sha256) { throw "Certified scenario evidence inventory mismatch: $($item.path)" }
   }
+  if ($certification.controlled) {
+    $controlledPath=Resolve-ControlledPath ([string]$certification.controlled.reportPath)
+    if ((Get-Hash $controlledPath) -ne $certification.controlled.reportHash) { throw 'Controlled report hash mismatch' }
+    $controlled=Read-Json $controlledPath 'Controlled certification'
+    if ($controlled.result -ne 'PASS' -or $controlled.harnessRevision -ne $revision -or -not $controlled.runtime.runnerFileVersion) { throw 'Controlled report binding mismatch' }
+    foreach ($id in @('facade-selected-run','identity-rejection','deadline-propagation','result-reconciliation','repeat-no-input','cleanup-owned','readiness-before-sut','legacy-capability-rejection')) {
+      if (@($controlled.checks | Where-Object { $_.id -eq $id -and $_.result -eq 'PASS' }).Count -ne 1) { throw "Controlled proof missing: $id" }
+    }
+    if (@($controlled.evidence).Count -eq 0) { throw 'Controlled raw evidence missing' }
+    foreach ($item in @($controlled.evidence)) {
+      if ((Get-Hash (Resolve-ControlledPath ([string]$item.path))) -ne $item.sha256) { throw 'Controlled evidence hash mismatch' }
+    }
+  }
   Write-Output '[HARNESS_CERTIFICATION] PASS'
   Write-Output "harness_revision: $revision"
 }
@@ -173,6 +187,11 @@ switch ($Command) {
       schemaVersion=2; result='PASS'; harnessVersion=$HarnessVersion; harnessRevision=$revision
       selfTestReportPath=(Get-RelativePath $reportPath); selfTestReportHash=(Get-Hash $reportPath)
       files=$files; scenarioEvidence=$evidence; certifiedAt=[DateTime]::UtcNow.ToString('o')
+    }
+    if ($ControlledReport) {
+      $controlled=Read-Json $ControlledReport 'Controlled certification report'
+      if ($controlled.result -ne 'PASS' -or $controlled.harnessRevision -ne $revision) { throw 'Controlled certification is incomplete or stale' }
+      $certification.controlled=[ordered]@{result='PASS';capabilities=@('orchestrated-readiness-v1');reportPath=(Get-RelativePath $ControlledReport);reportHash=(Get-Hash $ControlledReport)}
     }
     [IO.File]::WriteAllText($CertificationPath, ($certification | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
     Assert-Certification
