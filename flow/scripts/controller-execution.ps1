@@ -90,9 +90,9 @@ function Assert-ExecutionScope($State,[string]$Previous,[string]$Current) {
     if (-not $Previous -or $Previous -eq $Current) { return }
     $diff=Get-GitDiffInfo $State.repositories.systemTest $Previous $Current
     foreach ($file in $diff.changedFiles) {
-        # Certified harness recovery already owns self-test; other paths keep
-        # the existing implementation guard, never gain business write access.
-        if ($file -like 'self-test/*') { continue }
+        # Certified harness recovery includes its self-tests and the existing
+        # template playbook; other paths retain the implementation scope guard.
+        if ($file -like 'self-test/*' -or $file -eq 'docs/local-integration-playbook.md') { continue }
         $output=@(& (Join-Path $PSScriptRoot 'test-scope-guard.ps1') -AuthorizedRepo $State.repositories.systemTest -TargetPath (Join-Path $State.repositories.systemTest $file) -Stage apply -Action write)
         if ($LASTEXITCODE -ne 0) { Stop-Controller 'ERROR_SCOPE' ($output -join ' ') }
     }

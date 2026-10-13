@@ -75,6 +75,8 @@ $repairPath=Join-Path $root 'slice-repair.json'
 $repair=@{result='PASS';reason='Corrected unrelated fixture';review='self';evidencePaths=@($casesPath);impactAnalysis='Reviewed dependency map excludes the unrelated fixture';approvedScope=$true;reuse=@(@{scenarioId='first';runId=$active.runId;rationale='Explicit prior dependencies unchanged'})}
 $repair | ConvertTo-Json -Depth 6 | Set-Content $repairPath -Encoding utf8
 Set-Content (Join-Path $changeRoot 'fixture.txt') 'fixed' -Encoding utf8
+  [void][IO.Directory]::CreateDirectory((Join-Path $slice.repo 'docs'))
+  Set-Content (Join-Path $slice.repo 'docs/local-integration-playbook.md') 'Reviewed framework readiness and upgrade procedure' -Encoding utf8
 Invoke-Git $slice.repo @('add','.') | Out-Null
 Invoke-Git $slice.repo @('commit','--quiet','-m','repair fixture') | Out-Null
 Assert-Controller { & $controller execution -Action resume -StatePath $slice.state -ReportPath $repairPath -ScenarioIds first } $true 'PENDING' 'fixture-repair-resumes'
