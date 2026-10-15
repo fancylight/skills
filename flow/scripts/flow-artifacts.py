@@ -168,8 +168,9 @@ def inventory(args):
             finding('FAIL', 'RETENTION_REQUIRED', '明确已保存正式交付的长期目录。')
         else:
             retained = Path(args.retained_at).resolve(strict=True)
-            if retained == directory or directory in retained.parents:
-                finding('FAIL', 'RETENTION_IN_SOURCE', '交付保留位置必须在将回收的需求目录之外。')
+            removed_roots = [directory, *(Path(w['repo']) for w in workspaces)]
+            if any(retained == root or root in retained.parents for root in removed_roots):
+                finding('FAIL', 'RETENTION_IN_SOURCE', '交付保留位置必须在将回收的工作区之外。')
             for item in files:
                 if item['kind'] not in ('formal', 'legacy-record'):
                     continue

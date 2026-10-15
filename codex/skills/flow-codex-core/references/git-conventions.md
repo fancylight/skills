@@ -74,4 +74,4 @@ chore 更新本地配置
 
 Hook 定义需由用户在 Codex `/hooks` 信任；安装不写信任状态、不覆盖其他 hook/GPT-6 guard。未信任时脚本和 Skills 仍可用，但必须如实报告自动拦截未启用。安装/撤销与验证见仓库 `docs/git-conventions.md`。
 
-归档移动身份后使用 relocate-binding，脚本只允许同需求号及根分支更新路径，支持 archive 下原名或既有YYYYMMDD后缀，不切换身份。按需回收见 root-artifacts.md；提交或归档不会自动删除worktree。
+归档移动身份后使用 relocate-binding，脚本只允许同需求号及根分支更新路径，支持 archive 下原名或既有YYYYMMDD后缀，不切换身份。归档的具体 KB、push 和回收清单按 [archive-closeout.md](archive-closeout.md) 统一确认后执行；普通提交不隐含推送或回收授权。

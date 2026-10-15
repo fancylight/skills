@@ -19,6 +19,10 @@ $after = @(Get-ChildItem -LiteralPath $change -File | ForEach-Object { $_.Name +
 if ($before -ne $after) { throw 'Installed inventory wrote documents' }
 $output = @(& $PythonPath (Join-Path $scripts 'flow-git.py') prepare-worktree --help)
 if ($LASTEXITCODE -ne 0 -or ($output -join "`n") -notmatch 'root-documents') { throw 'Installed worktree entry missing' }
+foreach ($action in @('check-merge','check-push','check-cleanup')) {
+    $output = @(& $PythonPath (Join-Path $scripts 'flow-archive.py') $action --help)
+    if ($LASTEXITCODE -ne 0 -or ($output -join "`n") -notmatch '--repo') { throw "Installed archive entry missing: $action" }
+}
 $input = Join-Path $EvidenceDir 'api-input.json'
 $candidate = Join-Path $EvidenceDir ('api-candidate-' + [guid]::NewGuid().ToString('N') + '.json')
 $value = @{original=@{id=42;description='原说明';examples=@(@{id=1;value='保留'})};change=@{requirementId='GLW-93249';date='2026-10-12';summary='新增多选';compatibility='默认全部'}}
@@ -39,5 +43,5 @@ foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repo 'flow/templates/co
     $target = Join-Path $InstalledRoot ('flow-codex-core/assets/templates/' + $file.Name)
     if ((Get-FileHash $target).Hash -ne (Get-FileHash $file.FullName).Hash) { throw "Installed template overlay differs: $($file.Name)" }
 }
-@{result='PASS';installedRoot=$InstalledRoot;checks=@('frontmatter','conditional-reference','script-parser','installed-inventory','installed-worktree-cli','installed-api-description','installed-controller-readonly','template-overlays')} | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $EvidenceDir 'result.json') -Encoding utf8
+@{result='PASS';installedRoot=$InstalledRoot;checks=@('frontmatter','conditional-reference','script-parser','installed-inventory','installed-worktree-cli','installed-archive-cli','installed-api-description','installed-controller-readonly','template-overlays')} | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $EvidenceDir 'result.json') -Encoding utf8
 Write-Output '[INSTALLED_DELIVERY_TEST] PASS'

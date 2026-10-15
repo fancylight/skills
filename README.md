@@ -1,6 +1,6 @@
 # Flow Skill
 
-Codex 在阶段交接保存设计、派发及结果回填，归档后逐个验收根、业务和测试 worktree 的提交与剩余文件。文件用途登记不代替位置检查；当前正式产物按目录规范维护，纯历史材料保留可追溯的存量说明。细则见 [根产物与阶段保存](codex/skills/flow-codex-core/references/root-artifacts.md)。
+Codex 在阶段交接保存设计、派发及结果回填。归档先核验业务交付已合并到最新 origin/main，完成根与子 spec 本地提交，再统一展示 KB 变更、push 范围和 worktree 回收清单供确认；获批后推送、验证并回收符合条件的工作区。本地根无远端也须先保留长期材料。细则见 [归档收尾](codex/skills/flow-codex-core/references/archive-closeout.md)。文件用途与位置规则见 [根产物与阶段保存](codex/skills/flow-codex-core/references/root-artifacts.md)。
 
 全局工作站点能力见 [flow-codex-sites](codex/skills/flow-codex-sites/SKILL.md)：任意阶段或独立任务需要操作工作平台时，优先通过 Edge 查对应手册；普通查询不触发 feedback 建档。个人索引位于用户主目录 `.flow/worksites/README.md`，按平台、环境、操作维护，安装与回退不覆盖个人资料。成功的新操作自动沉淀，未验证范围明确保留；不将劳务动态菜单或 GBP 的某一模块当作通用固定路径。
 

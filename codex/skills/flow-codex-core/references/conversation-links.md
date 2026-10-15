@@ -17,6 +17,8 @@ flow-board link --root <根目录绝对路径> --kind feedback --id <feedback_id
 
 在已授权写入流程中，创建/接手事项或权威状态写入并回读成功后，运行 `flow-board section-plan --root <根目录> --kind change|feedback --id <事项ID>` 获取最新状态、目标分区和已关联的本机 Codex 对话。只读 status/verify/check 不修改关联、标题或分区。面板服务没有原生标题或分区写入接口；由 Codex 应用工具执行。
 
+archive 按 [archive-closeout.md](archive-closeout.md) 完成收尾验收后再同步；仅本地产物已移入 archive、仍待确认或推送/回收未完成时，不由 archived 状态提前宣称整体收尾完成。
+
 先 `list_threads` 核对实际标题、section ID、thread ID 和 pinned 状态，按本次关联范围调整列表 limit；不要把一次有限清单未返回当作对话不存在。仅同步已关联、属于当前本机且未固定的对话；仍无法核对 ID、同一对话关联不同事项或事项状态未知时跳过并报告，不按标题猜绑定。
 
 | 需求状态 | 标题状态标记 | 目标分区 |

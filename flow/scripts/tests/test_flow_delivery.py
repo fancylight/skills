@@ -494,6 +494,18 @@ class ArtifactTests(TemporaryCase):
         (retained / '开发文档.md').write_text('wrong')
         self.assertEqual(self.check(directory, 'cleanup', retained_at=retained)['result'], 'FAIL')
 
+    def test_retained_sibling_inside_removed_worktree_is_rejected(self):
+        repo = self.repo('root-source')
+        directory = self.docs(repo)
+        (directory / 'task.md').write_text('status: archived\n', encoding='utf8')
+        retained = repo / 'sibling-copy'
+        shutil.copytree(directory, retained)
+        flow.git(repo, 'add', '.')
+        flow.git(repo, 'commit', '-m', 'manual archive and misleading copy')
+        result = self.check(directory, 'cleanup', retained_at=retained)
+        self.assertIn('RETENTION_IN_SOURCE', [f['code'] for f in result['findings']])
+        self.assertTrue(retained.exists())
+
     def test_multiple_requirements_keep_failure_independent(self):
         first = self.docs()
         second = self.root / 'changes/second'

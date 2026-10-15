@@ -9,6 +9,8 @@ description: 维护 Flow 知识库。支持 change 上下文或 feedback 调查�
 
 跳过：纯格式调整、无复用价值的 typo、一次性已处理脏数据（feedback 模式可仅 closed 不写 KB）。
 
+由 archive 调用时，缺内容授权的候选先返回 diff，纳入 core [archive-closeout.md](../flow-codex-core/references/archive-closeout.md) 的统一收尾确认；获批后写入、提交、推送核验及工作区回收按该清单执行，不重复请求同一授权。独立 KB/feedback 调用沿本技能原边界，不由归档规则扩大权限。
+
 ## 入口 A：change（现有）
 
 **输入**：`change-name`（`.flow/changes/{change-name}/`）
