@@ -13,7 +13,9 @@ Git写操作按 [git-conventions.md](../flow-codex-core/references/git-conventio
 
 ## 实现
 
-单对话模式按 `../flow-codex-core/references/first-delivery.md` 执行：当前执行者完成本 spec 后先自查，再测试、提交和维护根文档。跨层风险尽早运行项目小链路，原范围修复只重验受影响部分。
+单对话模式按 `../flow-codex-core/references/first-delivery.md` 执行：当前执行者完成本 spec 后，按 [flow-codex-review](../flow-codex-review/SKILL.md) 的适用检查做只读自查并标明 self，再测试、提交和维护根文档。复用上下文中的需求、BaseRevision、spec 和实际 diff，不重复索取已有输入。跨层风险尽早运行项目小链路，原范围修复只重验受影响部分，不为自查补造 assign、report 或设计产物。
+
+自查、测试及最终结论沿用既有交付记录，不增加报告文件或审核轮次。必要测试证据缺失时如实保留未验证；测试完成后更新同一交付结论，不将自查包装为独立审核。
 
 1. 要求明确提供 `change_name` 和 `spec_id`。
 2. 编辑前重新检查期望分支和干净基线。

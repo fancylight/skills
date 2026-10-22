@@ -81,5 +81,5 @@
 - 每个 `resolved` Decision ID 均引用至少一个 Fact ID。
 - 每个 Fact ID 均有生效条件、不生效条件或反例，以及可定位的外部证据。
 - 影响实现的冲突或未决问题未被自行假设为已解决。
-- 下一步：请求 `flow-codex-verify verify_mode=domain`。在 verifier 输出 `DOMAIN_VERIFIED` 前，
-  停止；不得生成概要设计、OpenSpec、task 或发版产物。
+- 下一步：`flow-codex-verify verify_mode=domain`。在 verifier 输出与当前领域模型指纹一致的
+  `DOMAIN_VERIFIED` 前，不得生成概要设计、OpenSpec、task 或发版产物。

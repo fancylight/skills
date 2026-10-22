@@ -25,7 +25,7 @@
      - 相关服务 OpenSpec `design.md` **MUST** 带本次适用契约行及允许/禁止 SQL 形态；不得把 `max/min`、相关子查询或去重当作未定义的「最新」推断。跨服务同字段/同查询必须指定唯一参考服务或 SQL；偏离须在根契约和 OpenSpec 同时写明理由。
    - 开发文档各章节的设计阶段内容按 `dev-doc-maintenance.md` §7 执行；讨论可占位，正常设计交付填写已确定存储 DDL 和实际 Apifox 链接/回读依据，服务按可部署单元登记。自包含要求以模板为准。
    - §3.2.4 每条新增/修改接口必须在操作链路中找到调用方；缺失时质疑接口必要性，不为通过检查编造调用方。
-7. **Spec 拆分铁律（最终阻断由 verify ERROR 判定；design 不得自声明可 assign）**——写 `task.md` 前**必须**读取 `../../flow-codex-core/assets/templates/task-md-maintenance.md` §2.2 与 §3.1。
+7. **Spec 拆分铁律（最终阻断由 verify ERROR 判定；未实际执行并通过不得声明可 assign）**——写 `task.md` 前**必须**读取 `../../flow-codex-core/assets/templates/task-md-maintenance.md` §2.2 与 §3.1。
    - 在 `概要设计.md` 产出 **「Spec | 服务 | 职责 | 依赖」矩阵**（每行恰好一个服务；跨仓同能力须多行、c 递增）。
    - `task.md` 开发顺序必须符合 §2.2 格式：`{序号}. {spec-id}（{单一 service}，依赖 cX 或 —）`。
    - 写 task / 矩阵时若发现以下情况须**当场修正**（assign 门禁仍以 verify 为准）：
@@ -34,5 +34,5 @@
      - 概要设计「开发顺序」仍按服务枚举而非 spec 矩阵驱动
 8. 对每个服务 spec（每行矩阵 = 一个 OpenSpec change）使用已安装的 OpenSpec 流程生成 proposal、design、delta specs 和 tasks。
 9. 对每个 spec 执行 OpenSpec readiness 检查，持续补齐设计，直到没有阻断项。
-10. 提示用户或根 agent 执行 `flow-codex-verify`（`verify_mode=design`，覆盖 §A+§C+§D+§E）。**不得**自声明 design 完成或可 assign；**不得**输出 verify PASS 结论。
-11. 按 root-artifacts.md 盘点本阶段产物，正常 assign 再保存已验证设计基线。返回 Spec 矩阵、spec 依赖图、apply-readiness 与已产出 artifact 清单（不含 verify 结论）。
+10. 在当前对话执行 `flow-codex-verify`（`verify_mode=design`），适用检查以该 skill 及其 checklist 为准。verify 保持只读，需修正时回设计职责处理并重验受影响项；沿用现有 ERROR/WARN 规则和预算。未实际执行并通过不得声明 design 完成或可 assign；执行后引用真实结果，自查标 self，不冒充独立审核。
+11. 按 root-artifacts.md 盘点本阶段产物，正常 assign 再保存已验证设计基线。返回 Spec 矩阵、spec 依赖图、apply-readiness、已产出 artifact 清单及实际 verify 结论和未覆盖项；只做设计时在此收尾，已授权实施时按现有入口继续。

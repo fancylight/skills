@@ -1,4 +1,4 @@
 interface:
   display_name: "Flow 设计"
   short_description: "按当前阶段开展领域发现或方案设计"
-  default_prompt: "使用 $flow-codex-design 为当前需求开展设计；首次仅完成 DOMAIN_DRAFT，后续遵循领域验证门禁。"
+  default_prompt: "使用 $flow-codex-design 按用户授权的当前范围开展设计，执行适用的领域和设计验证。"

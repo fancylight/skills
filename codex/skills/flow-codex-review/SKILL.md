@@ -16,7 +16,7 @@ description: 从原要求、业务预期和 OpenSpec 对一个 Flow spec 实现�
 
 ## 输入
 
-要求提供 `change_name`、`spec_id`、服务路径、设计路径、变更文件列表和审核轮次。
+从当前上下文复用 `change_name`、`spec_id`、服务路径、设计路径、变更文件列表和审核轮次，并定位原始要求及已有 BaseRevision；缺失输入先从现有记录查找，不重复索取。直接修复按 delivery.md 的适用范围自查，不为审核补造流程记录或设计产物。
 
 可选 `review_mode`：
 
@@ -26,8 +26,8 @@ description: 从原要求、业务预期和 OpenSpec 对一个 Flow spec 实现�
 
 ## 审核
 
-1. 读取设计产物和变更文件（按 review_mode 选择 OpenSpec 或 test-plan/manifest）。业务 spec 还读取根 `domain-model.md`、概要设计的「领域事实引用」及同一指纹的 `DOMAIN_VERIFY_RESULT PASS`。
-2. 检查正确性、缺失的验收标准、回归风险、不安全行为和缺失测试。业务 spec 消费 Fact ID 时，逐项建立 `Fact ID → 实现位置 → 单元测试` 映射；缺映射、弱化生效条件/反例或没有反例单测时 **REJECT**。
+1. 先读取用户最新明确要求、已确认业务边界、实现前基线及实际 diff，再核对作者修改后的设计产物（按 review_mode 选择 OpenSpec 或 test-plan/manifest）；范围判断按 engineering-quality.md。业务 spec 还读取根 `domain-model.md`、概要设计的「领域事实引用」及同一指纹的 `DOMAIN_VERIFY_RESULT PASS`。
+2. 先查多做了什么：在现有「非目标」项中说明行为变化的需求依据、必要性和非目标路径影响，越界时给出具体输入、旧行为、新行为及代码位置；缺少必要依据时 **REJECT** 并说明缺口，不编造已发生缺陷。再查少做了什么：核对业务条件、最终消费者、验收标准、回归风险、不安全行为和缺失测试。公共逻辑选择能区分正确与越界实现的关键反例，优先复用已有测试，不强制小改动补全量回归。业务 spec 消费 Fact ID 时，逐项建立 `Fact ID → 实现位置 → 单元测试` 映射；缺映射、弱化生效条件/反例或没有反例单测时 **REJECT**。
 3. 变更涉及列表、分页、报表 SQL 或 Mapper 的 JOIN / 选行 / 过滤时，读取根 `概要设计.md` 的「数据访问契约」和本 spec `design.md`：
    - 契约缺失、未传导到 spec，或未声明查询风险为「无」时 **REJECT**。
    - 逐项比对主表过滤、JOIN 等值键、基数、唯一性/索引依据与跨服务参考实现；偏离没有设计理由时 **REJECT**。
