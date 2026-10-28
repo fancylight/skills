@@ -11,6 +11,7 @@ description: Flow 内部规则、模板和脚本索引；仅由相关 skill 按�
 |---|---|
 | 创建身份、Git工作区或提交 | references/git-conventions.md |
 | 根产物、延期实施、阶段保存、接手/回收 | references/root-artifacts.md |
+| 根方案涉及职责/依赖或执行顺序风险，及相关设计/实现边界核验 | [design-boundaries.md](references/design-boundaries.md)；领域调查不读取 |
 | 归档或续接归档的合并核验、KB、push、回收与看板来源/文档核对 | references/archive-closeout.md、references/archive-board.md |
 | 新增/修改接口文档 | references/apifox-contracts.md |
 | 需求实施、原范围修复、交付 | references/delivery.md；关键预期按 first-delivery.md |

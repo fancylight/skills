@@ -26,6 +26,8 @@ description: 从原要求、业务预期和 OpenSpec 对一个 Flow spec 实现�
 
 ## 审核
 
+业务 spec 涉及职责/依赖、共享组件或执行顺序风险，或根已定义相关约束时，读取 core [design-boundaries.md](../flow-codex-core/references/design-boundaries.md) 的「实现审核」及当前 spec 对应根图/边界，结合实际 diff 核对；直接修复不为补图重建完整设计流程。
+
 1. 先读取用户最新明确要求、已确认业务边界、实现前基线及实际 diff，再核对作者修改后的设计产物（按 review_mode 选择 OpenSpec 或 test-plan/manifest）；范围判断按 engineering-quality.md。业务 spec 还读取根 `domain-model.md`、概要设计的「领域事实引用」及同一指纹的 `DOMAIN_VERIFY_RESULT PASS`。
 2. 先查多做了什么：在现有「非目标」项中说明行为变化的需求依据、必要性和非目标路径影响，越界时给出具体输入、旧行为、新行为及代码位置；缺少必要依据时 **REJECT** 并说明缺口，不编造已发生缺陷。再查少做了什么：核对业务条件、最终消费者、验收标准、回归风险、不安全行为和缺失测试。公共逻辑选择能区分正确与越界实现的关键反例，优先复用已有测试，不强制小改动补全量回归。业务 spec 消费 Fact ID 时，逐项建立 `Fact ID → 实现位置 → 单元测试` 映射；缺映射、弱化生效条件/反例或没有反例单测时 **REJECT**。
 3. 变更涉及列表、分页、报表 SQL 或 Mapper 的 JOIN / 选行 / 过滤时，读取根 `概要设计.md` 的「数据访问契约」和本 spec `design.md`：

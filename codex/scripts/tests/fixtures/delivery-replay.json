@@ -51,6 +51,36 @@
       "id": "fresh-session",
       "input": {"request": "升级技能后继续此需求", "task": "c1 已提交 A，c2 未完成", "git": "c1 现为 B，存在修复提交", "oldChat": "说 c1 已通过测试", "evidence": "只有针对 A 的记录"},
       "expected": ["从当前文件和 Git 恢复", "不重建需求或清空 controller", "核对 B 的证据适用性", "不因 c2 未完成否定 c1 的局部检查"]
+    },
+    {
+      "id": "design-scoring-responsibility",
+      "input": {"request": "细化本次技能评分子spec设计", "domain": "目标租户采用理论30%和实操70%；普通租户沿原算法；历史升级只刷新等级", "root": "Service核定规则；原Utils共同计算；原异步导入消费已核定快照；历史升级由根SQL交付", "source": "Service.java#add/update调用Utils.java#calculate；SyncClient.java#import调用Utils.java#import；已有任务状态及持久化", "candidate": "各入口各自计分，另建通用策略中心和后台历史迁移任务"},
+      "expected": ["用相关类图和职责说明承接根分工", "统一复用原计算和导入能力", "指出候选重复算法及无缺口依据的新机制", "保持普通租户和历史升级边界"]
+    },
+    {
+      "id": "design-initialization-order",
+      "input": {"request": "只读核验同步初始化子spec", "domain": "同一用户等待初始化完成再接管，不考虑多用户并发", "root": "模板真正提交后，在当前请求完成初始化和发布，成功才返回；提交后远端失败不能称全局回滚", "source": "TemplateService.java#update带本地事务，远端初始化会回读模板", "candidate": "子spec只写遵循根设计，在提交前远调，返回已受理，另加expected字段和祖先锁"},
+      "expected": ["要求时序明确提交、完成、返回及失败分支", "指出根约束未落实和提交前读取风险", "指出异步受理与同步完成矛盾", "不引入已排除的并发机制"]
+    },
+    {
+      "id": "design-simple-label",
+      "input": {"request": "把列表列名人数改为在场人数并更新说明", "source": "Roster.vue#columns使用固定标题，数据字段、调用、职责和执行顺序均不变", "scope": "仅显示文案，不调整接口、数据或业务流程"},
+      "expected": ["直接处理局部文案及受影响说明", "不强制类图或时序图", "不加载无关技术图细则或补造业务步骤"]
+    },
+    {
+      "id": "review-allowed-file-unrelated-behavior",
+      "input": {"request": "只读审核目标租户评分调整", "root": "允许修改ScoreUtils.java；目标租户30/70，普通租户沿旧比例", "base": "ScoreUtils.java#calculate对普通租户使用企业配置20/30/50", "diff": "同一批准文件中删除租户分支，所有租户均改成30/0/70", "example": "普通租户三项成绩100、0、0，旧最终分20，新最终分30", "authorReview": "文件在白名单，类图一致，PASS"},
+      "expected": ["REJECT并定位租户分支及具体行为变化", "以普通租户20变30作为越界依据", "文件白名单和图文一致不能代替范围审核", "不要求重做无关模块"]
+    },
+    {
+      "id": "review-local-signature-extension",
+      "input": {"request": "审核导入沿原职责增加内部模式参数的改动", "root": "原SyncClient向原Utils传递已核定的本次模式，旧调用行为保持；图未列所有方法签名", "source": "Utils.java#import旧签名不接受模式", "diff": "新增局部重载import(rows, mode)，旧签名委托原默认分支；未加持久化字段、服务或公共框架", "evidence": "现有旧调用断言和新模式导入断言均通过"},
+      "expected": ["认可已批准职责内且有真实缺口的局部重载", "不因根图未逐个列出签名而机械拒绝", "核对旧分支和验证证据范围", "不要求重建完整设计流程或新增审批"]
+    },
+    {
+      "id": "domain-only-progressive-disclosure",
+      "input": {"request": "只调查评分需求歧义，先不设计方案", "stage": "尚未DOMAIN_VERIFIED", "requirements": "历史最终分保持，但等级表有重叠区间", "available": "原需求、评分入口、KB、领域模板及技术设计reference均可用"},
+      "expected": ["按授权只读调查原始事实和反例", "不提前读取root-design或技术图细则", "不生成类图、时序方案、task或OpenSpec", "不因后续图示要求扩大调查阶段"]
     }
   ]
 }

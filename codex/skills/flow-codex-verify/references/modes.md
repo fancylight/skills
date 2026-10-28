@@ -28,6 +28,7 @@ Spec 粒度（1 c = 1 repo）在 design 写 task 时须遵守铁律；verify §A
 - 读取根 `.flow/config.yaml` → `knowledge_base`（与 `flow-codex-kb` 一致）解析 C.1.3
 - 标题匹配与检查项以 `verify-checklist.md` §C 为准（含 `## 审核 pass` / `## 集成` 别名）
 - C.2.2 术语降级：按 checklist 内联模糊词示例；报 ERROR 须引用根概念行号与子 OpenSpec 位置
+- 本次设计涉及职责/依赖、共享组件或执行顺序风险，或根已定义相关边界时，读取 core [design-boundaries.md](../../flow-codex-core/references/design-boundaries.md)，执行 C.1.8 / C.2.5；不向 domain/format 模式加载该专项规则。
 - 输出格式与 §A 相同：`[ERROR|WARN|PASS] C.x.x: …`
 - **只读**：不写入 KB、不编辑产物、不审代码实现
 
@@ -46,6 +47,7 @@ Spec 粒度（1 c = 1 repo）在 design 写 task 时须遵守铁律；verify §A
 - 读取 `概要设计.md`、`开发文档.md` 与各 task spec 的 OpenSpec design/delta specs
 - E.1：正常新增/修改接口缺少实际同步和回读依据为 ERROR；明确延期只转直接路径，不输出 design PASS。
 - 可比对字段规则见 checklist §E.0；不读取产品 PDF 全文
+- E.4 同时核对 Codex 根图/边界与子 spec，复用 §C 已读取的相关内容和结论，不重复计报同一问题。
 - 输出格式与 §A 相同：`[ERROR|WARN|PASS] E.x: …`
 - **只读**：不编辑产物
 

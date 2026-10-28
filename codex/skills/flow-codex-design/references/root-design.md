@@ -2,6 +2,8 @@
 
 仅在 DOMAIN_VERIFIED 且领域指纹匹配后读取。沿核心 git-conventions.md 准备根/服务需求工作区；服务在写 OpenSpec 前以最新 origin/main 建立工作区。记录实际路径及基线；更新基线影响既有 Fact 时先回领域核验。
 
+根方案涉及职责/依赖调整、共享组件扩展或事务/异步/跨服务先后顺序风险时，读取 core [design-boundaries.md](../../flow-codex-core/references/design-boundaries.md)，确定适用的类图、时序图及行为边界；在细化子 spec 前明确根约束。
+
 5. **维护 Apifox 接口契约**：如 Apifox MCP 可用，对涉及的接口（新增/修改）**必须**使用 `getStructureInfo`（`entityType=endpoint`，`projectId`）定位候选，再 `readEntityDetails` 读取定义——修改的查当前定义对比差异，新增的查命名冲突。**禁止**仅用 `listOpenApiEndpoints` 关键词搜代替上述步骤。Apifox 链接格式：`https://app.apifox.com/link/project/{projectId}/apis/api-{entityId}`。方案确定后按 core 的 apifox-contracts.md 新建/更新并回读；普通实施须完成同步，明确先编码授权时登记延期。
 5.5 **现状链路提取**（产出 `操作链路.md` 的 `as-built` 部分）。
    - 先读 `../../flow-codex-core/assets/templates/操作链路.md.tmpl`。
@@ -33,7 +35,7 @@
      - 某 c 的开发顺序行或矩阵行出现 `+`、顿号、多个服务名
      - 某 c 对应多个 OpenSpec change 目录或多个 git repo
      - 概要设计「开发顺序」仍按服务枚举而非 spec 矩阵驱动
-8. 对每个服务 spec（每行矩阵 = 一个 OpenSpec change）使用已安装的 OpenSpec 流程生成 proposal、design、delta specs 和 tasks。
+8. 对每个服务 spec（每行矩阵 = 一个 OpenSpec change）使用已安装的 OpenSpec 流程生成 proposal、design、delta specs 和 tasks；承接适用的根图/段落及职责、顺序和旧行为约束，不自行扩大范围。
 9. 对每个 spec 执行 OpenSpec readiness 检查，持续补齐设计，直到没有阻断项。
 10. 在当前对话执行 `flow-codex-verify`（`verify_mode=design`），适用检查以该 skill 及其 checklist 为准。verify 保持只读，需修正时回设计职责处理并重验受影响项；沿用现有 ERROR/WARN 规则和预算。未实际执行并通过不得声明 design 完成或可 assign；执行后引用真实结果，自查标 self，不冒充独立审核。
 11. 按 root-artifacts.md 盘点本阶段产物，正常 assign 再保存已验证设计基线。返回 Spec 矩阵、spec 依赖图、apply-readiness、已产出 artifact 清单及实际 verify 结论和未覆盖项；只做设计时在此收尾，已授权实施时按现有入口继续。

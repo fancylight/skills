@@ -165,6 +165,9 @@ Skills 在业务仓库中读写以下结构（完整字段见 [flow/docs/schema.
 | `开发文档.md` | 测试 / 接手开发 / 运维 | 业务场景、规则、必要 Mermaid 流程及数据/接口说明；可部署服务-分支、自包含 SQL/配置、业务验收与必要的当前状态 |
 
 规范见 `flow/templates/dev-doc-maintenance.md`。Codex design 正常交付完成业务说明、必要图示和验收场景，report/直接修复原位维护当前方案，verify/check 审查图文及验收一致性。代码修改、历史决策和交付过程留在对应工程记录。
+
+Codex 根方案按职责/依赖及执行顺序风险补类图或时序图，明确允许变化和必须保持的旧行为；子 spec 承接相关约束，verify/review 核对设计与实际行为边界。细则仅在相关方案及审核时读取 [设计边界](codex/skills/flow-codex-core/references/design-boundaries.md)，不要求简单调整交两种图或领域调查提前加载技术细则。
+
 ---
 
 ## 安装

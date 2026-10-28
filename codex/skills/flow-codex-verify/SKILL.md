@@ -17,7 +17,7 @@ description: 只读核验 Flow 领域事实、设计或发布条件；用于对�
 
 所有包含 §A 的模式均执行 checklist §A.4 的开发文档内容审查：业务语义、必要 Mermaid 图、图文/验收一致性及正文边界。结合具体条件与结果判断，不以禁词、标题或图块数量代替审核；不据此声称业务运行通过。
 
-design 检查已验证 Fact ID 的传导、适用根存储设计、开发文档 DDL 和服务契约及 Apifox 同步；明确先编码授权时由 assign 转直接实施，不把延期当作 design PASS。domain 运行 validate-domain-artifact.ps1 后抽查原始事实，结构 PASS 不替代语义。
+design 检查已验证 Fact ID 和适用根设计边界的传导、根存储设计、开发文档 DDL 和服务契约及 Apifox 同步；明确先编码授权时由 assign 转直接实施，不把延期当作 design PASS。domain 运行 validate-domain-artifact.ps1 后抽查原始事实，结构 PASS 不替代语义。
 
 业务判断按 core [design-challenge.md](../flow-codex-core/references/design-challenge.md) 和 engineering-quality.md 当前适用部分；预期证据按 first-delivery.md。只要存在确证矛盾就不能通过，自查标 self，用户要求的独立审核不能冒充。
 

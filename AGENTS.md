@@ -117,6 +117,8 @@ Discover 自动查已有 feedback、KB 选篇、`{root}/.flow/cdp` playbook（�
 
 开发文档面向测试和接手开发，正式设计交付完成业务规则、必要 Mermaid 图及验收场景；回写原位维护当前方案，代码变更和交付经过归既定工程记录。具体写法和图示适用性以安装模板为准，verify/check 按 `verify-checklist.md` §A.4 检查。
 
+Codex 根方案涉及职责/依赖、共享组件或执行顺序风险时，按 [design-boundaries.md](codex/skills/flow-codex-core/references/design-boundaries.md) 维护适用技术图和行为边界，由子 spec、design verify 及实现 review 承接；领域调查不提前读取，不强制简单调整补两种图。
+
 ---
 
 ## 维护本仓库时

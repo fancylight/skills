@@ -13,3 +13,5 @@ Flow spec 只有满足以下条件时才可派发：
 如果 apply 指令被阻断，使用已安装的 OpenSpec continue 流程生成缺失产物。每次继续后重复检查。
 
 不要仅为了通过门禁而创建占位 `tasks.md`。
+
+结构 ready 不替代 Flow design verify。根设计已定义职责、时序或行为边界时，子 spec 须引用对应图/段落并落实适用约束；细化中出现职责/依赖、共享组件或执行顺序风险时，按 core [design-boundaries.md](../../flow-codex-core/references/design-boundaries.md) 回根核对，不另造一套设计。
