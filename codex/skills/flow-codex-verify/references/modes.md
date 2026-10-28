@@ -5,7 +5,7 @@
 ## 检查范围
 
 1. **§G 领域事实真实性**（见 checklist §G，仅 `verify_mode=domain`）：运行确定性领域产物 validator，再独立抽查高风险代码/schema/契约证据；无 ERROR 时输出同一领域模型指纹的 `DOMAIN_VERIFIED`
-2. **§A 产物格式**（见 checklist §A）：根四件套、概要设计 Spec 矩阵、task.md 行型与 Spec 粒度、开发文档格式、子 OpenSpec 结构、发版记录行型
+2. **§A 产物格式与开发文档可读性**（见 checklist §A）：根四件套、概要设计 Spec 矩阵、task.md 行型与 Spec 粒度、开发文档业务表达/必要图示/内部一致性/正文边界、子 OpenSpec 结构、发版记录行型；所有含 §A 的模式执行 A.4 内容审查
 3. **§B 发布就绪**（见 checklist §B，仅全量）：spec 完成度、分支、worktree、发版记录覆盖
 4. **§C 设计过程合规**（见 checklist §C，仅 `verify_mode=design`）：领域概念、歧义裁决、pass 决策表、集成范围、向下传导
 5. **§D 链路合规**（见 checklist §D，仅 `verify_mode=design`）：操作链路结构与证据、变更步骤归属 spec、接口有调用方、跨服务两侧登记
@@ -76,7 +76,7 @@ Spec 粒度（1 c = 1 repo）在 design 写 task 时须遵守铁律；verify §A
 ## 不在范围
 
 - 跨服务 api.md 契约比对（Claude Code 的 flow-verify 专责）
-- §A / §B：不验证业务运行时行为、接口语义是否「最优」、验收是否通过
+- §A / §B：不验证业务运行时行为、接口语义是否「最优」、验收是否通过；开发文档可读性、必要图示及内部矛盾仍按 A.4 审查
 - §C：不验证代码实现（归 `flow-codex-review`）、不写入 KB（归 `flow-codex-kb`）
 - §G：不生成概要设计、OpenSpec、task 或发版产物；领域产物的结构校验归 `validate-domain-artifact.ps1`
 - §D：不验证运行时行为与既有方法的隐藏前置条件、不生成测试用例（归 `flow-codex-test-design` / `flow-codex-test`）

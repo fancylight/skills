@@ -29,8 +29,8 @@ Git写操作按 [git-conventions.md](../flow-codex-core/references/git-conventio
 2. 标记完成日期和 commit hash，重新计算选中服务的状态和 frontmatter 日期。
 3. 仅在存在 DDL、配置或数据访问契约风险时更新 `发版记录.md`；后者在「SQL 风险与 EXPLAIN 证据」登记查询入口、风险形态、最终列表 SQL/分页 count 的 evidence 路径、环境、验收结论、豁免（如有）与回滚方案，不能以源码路径或「待补」代替。
 4. 本 spec 涉及接口时，按 `dev-doc-update-rules.md` 的 Apifox 状态表与 requestBody 契约同步；无法匹配的条目逐一说明，MCP 不可用时明确待同步，不静默跳过。将实际返回链接写回接口表。
-5. 按 `dev-doc-update-rules.md` 的触发表回写受影响的开发文档章节；写作尺度、可部署服务、自包含 SQL 和业务验收表达以 `dev-doc-maintenance.md` 为准，不复制另一套规则或完整 OpenSpec。
-6. 向进度文件追加结构化汇报，含 **【开发文档】** 变更摘要。
+5. 按 `dev-doc-update-rules.md` 原位维护受影响的业务规则、必要 Mermaid 图及验收场景，交叉核对默认/空值、边界和生效语义，清理相反旧结论。写作尺度、正文边界和技术契约以 `dev-doc-maintenance.md` 为准，代码修改、交付与同步过程不进入开发文档正文或附录。
+6. 向进度文件追加结构化汇报，含 **【开发文档】** 变更摘要；该汇报不复制进开发文档。
 7. 将可复用规则、反例、坑点和 KB 候选写入既有根材料，再返回建议，供新对话接手。接口按 core apifox-contracts.md 回读并收敛本需求块，不能只返回聊天建议。
 8. 返回 `[REPORT] complete`，让根 agent 释放租约。
 

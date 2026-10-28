@@ -12,7 +12,7 @@
    - 纯新建服务且无既有链路时，可无 `as-built` 行，但须在「未覆盖说明」写明。
 6. 按 core 的 root-artifacts.md 确定产物归属、完成根存储设计和开发文档 DDL。正式扩展在概要设计登记；不得交给服务补根表设计。创建或修复 `.flow/changes/<change_name>/概要设计.md`、`开发文档.md`、`task.md`、`发版记录.md` 和 **`操作链路.md`**。
    - 首次创建 `task.md` 的 frontmatter 必须写 `status: planning` 和当天 `updated`；按 core 的 `assets/scripts/flow-task-status.py check --task <task.md> --status planning` 复核，再按 core platform.md 同步关联对话标题与分区。领域草稿阶段仍不得提前创建 task。
-   - 生成 `开发文档.md` 前读取 `../../flow-codex-core/assets/templates/dev-doc-maintenance.md` 与 `开发文档模板.md.tmpl`。
+   - 生成 `开发文档.md` 前读取 `../../flow-codex-core/assets/templates/dev-doc-maintenance.md` 与 `开发文档模板.md.tmpl`；面向测试和接手开发，按业务场景组织规则、条件及结果，不按代码修改或 spec 顺序组织正文。
    - 生成 `概要设计.md` 前读取 `../../flow-codex-core/assets/templates/overview-design.md.tmpl`。
    - 在概要设计的「领域事实引用」中列出已验证 Fact ID、影响 Decision ID、方案消费位置、正向要求和反例/禁止行为；业务规则、数据访问契约和验收项必须引用这些 Fact ID，不得新增未验证的业务推断。
    - 生成 `操作链路.md` 前读取 `../../flow-codex-core/assets/templates/操作链路.md.tmpl`；在步骤 5.5 的 `as-built` 基础上补 `new` / `changed` 步骤，每步填 `owning spec`（与 Spec 矩阵一致）。
@@ -23,7 +23,8 @@
      - 子 OpenSpec 生成时 **MUST** 引用根领域概念词条名及已验证 Fact ID，声明对应实现分支、正向要求、反例/禁止行为和单元测试责任；禁止单独发明更模糊的同义表述
      - 新增或修改列表、分页、报表 SQL，或改变既有查询的 JOIN / 选行 / 过滤逻辑时，`数据访问契约` **MUST** 写出主表过滤键、每个 JOIN 的等值键、期望基数/选行语义、唯一性或索引依据、跨服务参考实现及偏离理由、列表 SQL 与分页 count 的 EXPLAIN 验收；没有此类查询时写「无」。
      - 相关服务 OpenSpec `design.md` **MUST** 带本次适用契约行及允许/禁止 SQL 形态；不得把 `max/min`、相关子查询或去重当作未定义的「最新」推断。跨服务同字段/同查询必须指定唯一参考服务或 SQL；偏离须在根契约和 OpenSpec 同时写明理由。
-   - 开发文档各章节的设计阶段内容按 `dev-doc-maintenance.md` §7 执行；讨论可占位，正常设计交付填写已确定存储 DDL 和实际 Apifox 链接/回读依据，服务按可部署单元登记。自包含要求以模板为准。
+   - 开发文档按 `dev-doc-maintenance.md` §7 完成设计阶段的业务说明、数据语义、必要 Mermaid 图和可观察的验收场景；按 §5.6 判断图示适用性，操作链路不能代替业务图。讨论草稿可占位，正常设计交付不能仅留摘要等待实施后补。填实际 Apifox 链接、自包含 DDL 和可部署服务，回读证据留在既定记录，不写进业务正文。
+   - 交付前按 `verify-checklist.md` §A.4 自查规则、图、接口兼容与验收的一致性，移除填写指导、无关示例、空表及相反旧结论。不要在正文或附录记录代码改动、提交、审核或测试流水。
    - §3.2.4 每条新增/修改接口必须在操作链路中找到调用方；缺失时质疑接口必要性，不为通过检查编造调用方。
 7. **Spec 拆分铁律（最终阻断由 verify ERROR 判定；未实际执行并通过不得声明可 assign）**——写 `task.md` 前**必须**读取 `../../flow-codex-core/assets/templates/task-md-maintenance.md` §2.2 与 §3.1。
    - 在 `概要设计.md` 产出 **「Spec | 服务 | 职责 | 依赖」矩阵**（每行恰好一个服务；跨仓同能力须多行、c 递增）。

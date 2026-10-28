@@ -1,4 +1,4 @@
 interface:
   display_name: "Flow 归档"
-  short_description: "归档一个已验证的 Flow 需求"
-  default_prompt: "在集成测试通过后归档这个已验证的 Flow 需求。"
+  short_description: "归档已验证的需求并核对看板状态与文档"
+  default_prompt: "在集成测试通过后归档这个已验证的 Flow 需求；归档前核对 Flow Board 的需求、工作区、状态和文档，归档及工作区收尾后回读最终来源。"

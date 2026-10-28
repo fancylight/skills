@@ -1,6 +1,6 @@
 ---
 name: flow-codex-archive
-description: 在验证和集成测试后归档已完成的 Flow 需求。用户要求完成或归档 Flow change 时使用。
+description: 在验证和集成测试后归档已完成的 Flow 需求，并核对 Flow Board 来源、状态和文档。用户要求完成或归档 Flow change 时使用。
 ---
 
 # Codex Flow 归档
@@ -9,6 +9,8 @@ Git写操作按 [git-conventions.md](../flow-codex-core/references/git-conventio
 
 按 core [archive-closeout.md](../flow-codex-core/references/archive-closeout.md) 完成归档收尾；产物和提交复用 [root-artifacts.md](../flow-codex-core/references/root-artifacts.md)。可接收多个明确需求，不从聊天未归档推断完成。读取 [conversation-links.md](../flow-codex-core/references/conversation-links.md) 侧栏同步规则与
 `../flow-codex-core/assets/templates/verify-checklist.md`。
+
+主动按 [archive-board.md](../flow-codex-core/references/archive-board.md) 核对 Flow Board：归档前确认唯一需求、实际工作区、路径、状态及相关文档；本地归档、长期保留集成和回收后的既有节点重新读取。看板读取失败须明确核验未完成，不能以卡片状态或 spec 全勾选代替生命周期与正文验收。
 
 ## 前置
 

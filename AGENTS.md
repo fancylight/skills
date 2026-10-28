@@ -115,6 +115,8 @@ Discover 自动查已有 feedback、KB 选篇、`{root}/.flow/cdp` playbook（�
 - **task.md 维护规则**：`flow/templates/task-md-maintenance.md`（含 §2.7 st-api）、`codex/skills/flow-codex-report/references/task-update-rules.md`、`codex/skills/flow-codex-test-report/references/task-update-rules.md`
 - **业务项目文档边界**（概要设计 vs 开发文档）：业务 Flow 读安装模板 `dev-doc-maintenance.md`；skills 维护者读 [MAINTENANCE.md](./MAINTENANCE.md) §5 索引
 
+开发文档面向测试和接手开发，正式设计交付完成业务规则、必要 Mermaid 图及验收场景；回写原位维护当前方案，代码变更和交付经过归既定工程记录。具体写法和图示适用性以安装模板为准，verify/check 按 `verify-checklist.md` §A.4 检查。
+
 ---
 
 ## 维护本仓库时

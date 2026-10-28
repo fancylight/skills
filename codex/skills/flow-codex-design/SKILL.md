@@ -14,7 +14,7 @@ description: 为 Flow 需求进行领域发现和方案设计；用于新需求�
 1. 身份及工作区按 [git-conventions.md](../flow-codex-core/references/git-conventions.md)；根 Git 可选，有 Git 默认准备/复用需求 worktree。创建身份后按 [conversation-links.md](../flow-codex-core/references/conversation-links.md) 关联对话，工具缺失不阻断。
 2. 先创建/修复实际需求目录中的 domain-model.md，使用 core assets/templates/domain-model.md.tmpl；读取相关服务代码前准备该服务需求工作区，记录实际基线。领域模型记录影响实现分支的事实、条件/反例、证据和未决问题，领域验证前不生成方案。
 3. 输出 `[FLOW_DOMAIN_RESULT] DOMAIN_DRAFT` 及路径；本轮包含方案设计时，在当前对话执行 flow-codex-verify verify_mode=domain，通过后继续。没有同一指纹的 `[DOMAIN_VERIFY_RESULT] PASS`、`phase: DOMAIN_VERIFIED` 和 `domain_model_sha256` 时保持草稿。领域变化使旧结论失效。
-4. 领域验证通过后才读取 [root-design.md](references/root-design.md)，承接已验证 Fact ID，完成根设计、存储契约、服务 OpenSpec 和就绪检查；在当前对话实际执行 verify_mode=design，引用真实结果，不以设计自述冒充 verify PASS。
+4. 领域验证通过后才读取 [root-design.md](references/root-design.md)，承接已验证 Fact ID，完成根设计、存储契约、服务 OpenSpec 和就绪检查。开发文档按 core 模板面向测试和接手开发，设计阶段完成业务规则、必要图示及验收说明；在当前对话实际执行 verify_mode=design，引用真实结果，不以设计自述冒充 verify PASS。
 
 verify 保持只读；授权内的技术问题由设计职责修正，再重验受影响项。仅在未决业务选择、确实缺少权限或外部条件、需要扩大范围或违反明确约束、达到既有时间／重试／审核循环上限时暂停受影响工作，其他已授权工作继续。ERROR 不自行豁免，WARN 沿用现有确认机制，依据未变的已有确认复用。
 

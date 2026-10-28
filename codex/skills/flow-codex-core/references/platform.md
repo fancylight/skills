@@ -4,6 +4,8 @@
 
 在已授权写入流程中创建/接手需求或反馈，以及权威 Flow 状态写入并回读后，按 [conversation-links.md](conversation-links.md) 维护关联并同步 Codex 对话标题与分区。只读入口不修改侧栏；辅助工具不可用不阻断 Flow 生命周期，标题和分区不能代替业务状态。
 
+change 归档还须按 [archive-board.md](archive-board.md) 主动核对看板需求来源、状态和文档，并在长期集成/回收后回读。辅助工具失败时分别说明实际归档结果和未完成的看板核验；本地验证不能冒充看板读取成功。
+
 ## 工作站点
 
 任意 Flow 阶段需要浏览器工作时，相对于当前公开 skill 目录读取 `../flow-codex-sites/SKILL.md`，先检索用户主目录 `.flow/worksites/README.md` 和对应操作。Edge 扩展控制优先，CDP 仅明确指定或具体能力缺失时备用。调用站点技能不启动 feedback，不增加流程阶段；查询结果返回原任务，保持原授权与运行预算。

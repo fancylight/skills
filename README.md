@@ -1,6 +1,6 @@
 # Flow Skill
 
-Codex 在阶段交接保存设计、派发及结果回填。归档先核验业务交付已合并到最新 origin/main，完成根与子 spec 本地提交，再统一展示 KB 变更、push 范围和 worktree 回收清单供确认；获批后推送、验证并回收符合条件的工作区。本地根无远端也须先保留长期材料。细则见 [归档收尾](codex/skills/flow-codex-core/references/archive-closeout.md)。文件用途与位置规则见 [根产物与阶段保存](codex/skills/flow-codex-core/references/root-artifacts.md)。
+Codex 在阶段交接保存设计、派发及结果回填。归档先核验业务交付已合并到最新 origin/main，完成根与子 spec 本地提交，再统一展示 KB 变更、push 范围和 worktree 回收清单供确认；获批后推送、验证并回收符合条件的工作区。本地根无远端也须先保留长期材料。归档前主动核对 Flow Board 的需求身份、实际工作区、状态和文档；本地归档、长期集成及回收后回读最终来源，读取失败明确核验未完成。细则见 [归档收尾](codex/skills/flow-codex-core/references/archive-closeout.md) 与 [看板核验](codex/skills/flow-codex-core/references/archive-board.md)。文件用途与位置规则见 [根产物与阶段保存](codex/skills/flow-codex-core/references/root-artifacts.md)。
 
 全局工作站点能力见 [flow-codex-sites](codex/skills/flow-codex-sites/SKILL.md)：任意阶段或独立任务需要操作工作平台时，优先通过 Edge 查对应手册；普通查询不触发 feedback 建档。个人索引位于用户主目录 `.flow/worksites/README.md`，按平台、环境、操作维护，安装与回退不覆盖个人资料。成功的新操作自动沉淀，未验证范围明确保留；不将劳务动态菜单或 GBP 的某一模块当作通用固定路径。
 
@@ -162,9 +162,9 @@ Skills 在业务仓库中读写以下结构（完整字段见 [flow/docs/schema.
 | 文档 | 读者 | 内容 |
 |------|------|------|
 | `概要设计.md` | Agent / 编排 | spec 拆分、开发顺序、验收标准、Flow 测试设计 |
-| `开发文档.md` | 开发 / 测试 / 运维 | §2 需求分析；§3.2.1–3.2.4；§4.1 可部署服务-分支；§4.2 SQL/配置（自包含）；§4.3 业务验收 |
+| `开发文档.md` | 测试 / 接手开发 / 运维 | 业务场景、规则、必要 Mermaid 流程及数据/接口说明；可部署服务-分支、自包含 SQL/配置、业务验收与必要的当前状态 |
 
-规范见 `flow/templates/dev-doc-maintenance.md`。design 写骨架，report 按实现回写。
+规范见 `flow/templates/dev-doc-maintenance.md`。Codex design 正常交付完成业务说明、必要图示和验收场景，report/直接修复原位维护当前方案，verify/check 审查图文及验收一致性。代码修改、历史决策和交付过程留在对应工程记录。
 ---
 
 ## 安装
@@ -197,7 +197,7 @@ Codex 安装先生成并校验完整临时包，再核对现有受管目录清�
 
 ```text
 flow-codex-init          → 初始化 .flow/
-flow-codex-design        → 概要设计 + 开发文档骨架 + task.md + OpenSpec
+flow-codex-design        → 概要设计 + 业务开发文档与必要图示 + task.md + OpenSpec
 flow-codex-assign        → 按依赖派发 spec
   └─ flow-codex-receive → flow-codex-apply
   └─ flow-codex-review  → （根调度）→ apply 继续 → report 租约
