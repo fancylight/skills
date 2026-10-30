@@ -269,6 +269,123 @@ class FlowGitTest(unittest.TestCase):
                 self.assertEqual(flow.branch(self.repo), 'main')
                 self.assertEqual(collision.read_text(), 'precious local evidence')
 
+    def stage_resource(self, relative, content):
+        path = self.repo / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content if isinstance(content, bytes) else content.encode('utf-8'))
+        flow.git(self.repo, 'add', '--', relative)
+        return path
+
+    def test_commit_rejects_runtime_without_mutating_index_or_work(self):
+        self.bind()
+        relative = '.runtime/local-output.json'
+        path = self.stage_resource(relative, '{"result":"local-only"}')
+        index = flow.git(self.repo, 'diff', '--cached', '--raw', '-z')
+        for action in ('check-commit', 'commit'):
+            result = self.cli(action, '--repo', self.repo, '--message-file', self.message('glw-92995 test 验证暂存边界'),
+                              '--allow-file', relative, ok=False)
+            self.assertIn(relative, result.stderr)
+            self.assertEqual(flow.git(self.repo, 'rev-parse', 'HEAD'), self.base)
+            self.assertEqual(flow.git(self.repo, 'diff', '--cached', '--raw', '-z'), index)
+            self.assertEqual(path.read_text(), '{"result":"local-only"}')
+
+    def test_commit_rejects_bound_root_runtime_but_not_test_directory_names(self):
+        self.bind()
+        local_change = self.repo / '.flow/changes' / self.change.parent.name / 'change.json'
+        flow.write(local_change, flow.read(self.change))
+        self.cli('bind', '--repo', self.repo, '--change', local_change, '--replace')
+        relative = local_change.parent.relative_to(self.repo).as_posix() + '/.runtime/output.txt'
+        self.stage_resource(relative, 'temporary')
+        result = self.cli('check-commit', '--repo', self.repo,
+                          '--message-file', self.message('glw-92995 docs 检查根产物'), ok=False)
+        self.assertIn(relative, result.stderr)
+        flow.git(self.repo, 'restore', '--staged', '--', relative)
+        fixture = 'src/test/resources/.runtime/input.json'
+        self.stage_resource(fixture, '{}')
+        result = self.cli('check-commit', '--repo', self.repo,
+                          '--message-file', self.message('glw-92995 test 检查必要夹具'))
+        self.assertEqual(result['status'], 'PASS')
+
+    def test_commit_allows_runtime_and_excluded_file_deletions(self):
+        self.bind()
+        paths = ['.runtime/old.json', 'scripts/release-helper.ps1']
+        for path in paths:
+            self.stage_resource(path, 'old content')
+        # Existing manual Git remains unaffected; the Agent entry can commit the cleanup.
+        flow.git(self.repo, 'commit', '-m', 'manual historical artifacts')
+        for path in paths:
+            (self.repo / path).unlink()
+        flow.git(self.repo, 'add', '--', *paths)
+        result = self.cli('commit', '--repo', self.repo, '--exclude-file', paths[1],
+                          '--message-file', self.message('glw-92995 chore 清理历史辅助产物'))
+        self.assertEqual({f['status'] for f in result['file_check']['files']}, {'D'})
+        self.assertEqual(flow.git(self.repo, 'ls-tree', '-r', '--name-only', 'HEAD', '--', *paths), '')
+
+    def test_commit_exact_scope_and_exclusion_with_unicode_and_spaces(self):
+        self.bind()
+        self.pending()
+        relative = 'notes/[范围] 确认.md'
+        self.stage_resource(relative, '明确的本次说明')
+        message = self.message('glw-92995 docs 核对提交范围')
+        result = self.cli('commit', '--repo', self.repo, '--message-file', message,
+                          '--allow-file', 'a.txt', ok=False)
+        self.assertIn(relative, result.stderr)
+        self.assertEqual(flow.git(self.repo, 'rev-parse', 'HEAD'), self.base)
+        result = self.cli('commit', '--repo', self.repo, '--message-file', message,
+                          '--exclude-file', relative, ok=False)
+        self.assertIn(relative, result.stderr)
+        result = self.cli('commit', '--repo', self.repo, '--message-file', message,
+                          '--allow-file', 'a.txt', '--allow-file', relative.replace('/', '\\'))
+        self.assertEqual({f['path'] for f in result['file_check']['files']}, {'a.txt', relative})
+
+    def test_commit_resource_warnings_use_index_objects_and_do_not_block(self):
+        self.bind()
+        relative = 'src/test/resources/fixture.json'
+        staged = json.dumps({'representative': 'x' * 70000})
+        path = self.stage_resource(relative, staged)
+        self.stage_resource('src/test/resources/template.xlsx', b'PK\x00\xff' * 32)
+        self.stage_resource('scripts/release-helper.ps1', 'Write-Output "example"')
+        path.write_text('{}', encoding='utf-8')  # Disk cleanup must not hide the staged snapshot.
+        result = self.cli('commit', '--repo', self.repo,
+                          '--message-file', self.message('glw-92995 test 验证资源审核提示'))
+        report = result['file_check']
+        self.assertEqual({w['code'] for w in report['warnings']},
+                         {'JSON_RESOURCE_REVIEW', 'BINARY_RESOURCE_REVIEW', 'SCRIPT_PURPOSE_REVIEW'})
+        self.assertEqual(next(f['bytes'] for f in report['files'] if f['path'] == relative), len(staged.encode()))
+        self.assertEqual(flow.git(self.repo, 'show', 'HEAD:' + relative), staged)
+        self.assertEqual(path.read_text(), '{}')
+        self.assertEqual(report['semantic_review'], 'required')
+
+    def test_commit_warns_for_small_json_fixture_and_ignores_unstaged_runtime(self):
+        self.bind()
+        self.stage_resource('src/test/resources/minimal.json', '{}')
+        runtime = self.repo / '.runtime/run.log'
+        runtime.parent.mkdir()
+        runtime.write_text('not staged', encoding='utf-8')
+        result = self.cli('commit', '--repo', self.repo,
+                          '--message-file', self.message('glw-92995 test 保留最小测试输入'))
+        self.assertEqual([w['code'] for w in result['file_check']['warnings']], ['JSON_RESOURCE_REVIEW'])
+        self.assertEqual(runtime.read_text(), 'not staged')
+        self.assertEqual(flow.git(self.repo, 'ls-tree', '-r', '--name-only', 'HEAD', '--', '.runtime'), '')
+
+    def test_commit_scope_rejects_non_relative_paths_without_mutation(self):
+        self.bind()
+        self.pending()
+        for path in ('../a.txt', '/a.txt', 'C:/a.txt', 'src/', './a.txt'):
+            with self.subTest(path=path):
+                self.cli('check-commit', '--repo', self.repo, '--allow-file', path,
+                         '--message-file', self.message('glw-92995 test 检查精确路径'), ok=False)
+        self.assertEqual(flow.git(self.repo, 'rev-parse', 'HEAD'), self.base)
+        self.assertEqual(flow.git(self.repo, 'diff', '--cached', '--name-only'), 'a.txt')
+
+    def test_commit_keeps_gitlink_compatible_without_fetching_objects(self):
+        self.bind()
+        flow.git(self.repo, 'update-index', '--add', '--cacheinfo', '160000,' + '1' * 40 + ',modules/example')
+        result = self.cli('commit', '--repo', self.repo,
+                          '--message-file', self.message('glw-92995 build 更新模块引用'))
+        self.assertIsNone(result['file_check']['files'][0]['bytes'])
+        self.assertIn('160000', flow.git(self.repo, 'ls-tree', 'HEAD', '--', 'modules/example'))
+
     def test_commit_audit_manual_unaffected(self):
         self.bind()
         self.assertEqual(flow.git(self.repo, 'for-each-ref', '--format=%(upstream)', 'refs/heads/' + self.expected), '')

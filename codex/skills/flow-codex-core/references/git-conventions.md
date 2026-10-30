@@ -36,6 +36,7 @@ python SCRIPT audit --repo REPO --base START_REVISION --target HEAD
 - 存量 Flow 服务分支与根需求分支不同且已核实时，可用 `bind --change <change.json> --existing` 保留当前分支。仅允许 legacy 需求；例外绑定根需求身份、原根分支及本 Git dir，不能复制到其他工作目录或用于新需求。
 - 开始修改前执行 check-branch；不匹配先说明原因，不能静默切换。新分支在用户授权创建后用 create-branch，显式给出已有本地基线（GLM 使用 main），禁止自动 upstream。要求干净工作区，唯一例外是本次 init 创建且已绑定的未跟踪 change.json；先创建分支再写领域文档。已有正确分支直接使用。
 - commit 前检查 diff，并用显式路径暂存本任务文件，检查完整暂存区不混入其他任务。消息写 UTF-8 文件；脚本不代替文件范围审核，不自动 stage、push、amend 或修改历史。失败先查输出及 HEAD，不盲目重试提交。
+- check-commit/commit 读取暂存对象，拒绝仓库顶层及本需求目录内的 .runtime 新增/修改；删除运行产物可提交。已确认本次完整范围时可重复传 `--allow-file <Git相对精确文件>`，明确排除项可传 `--exclude-file <文件>`；只对确定的范围违规阻断，不自动猜归属或生成额外清单文件。JSON 样本、二进制及脚本只输出审核提示，不按大小/后缀拒绝；通过不代表用途审核完成，具体归属及最小样本由既有 review 核对。检查本地只读，不联网、不跑测试、不新增 Git hook。
 - 恢复已授权的既有需求分支时，使用 switch-branch，显式目标必须与绑定一致且本地已存在。脚本拒绝已跟踪文件的未提交改动和进行中的合并/变基/拣选；未跟踪或被忽略的测试证据可原样保留，由 Git 检查实际路径冲突，并禁止覆盖被忽略文件。不新建或重置分支、不猜远端分支、不自动 stash、清理或暂存证据。成功后检查绑定分支；不要求用户手动切分支来绕过 hook。
 - 新建非 Flow 修复：`bind --repo REPO --adhoc --branch bugfix/fix-name-20260916 [--issue glw-92995]`；无真实需求号时省略 issue。脚本使用显式日期，Agent 根据创建当天填写。已有非 Flow 维护分支使用 `--adhoc --existing` 保留当前分支。不能把已绑定 Flow 需求改成 adhoc 来省略编号。
 - 根编排目录不是 Git 仓库时只维护 change.json，不初始化 Git；分别绑定真正的业务/测试/文档仓库。

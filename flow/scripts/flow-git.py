@@ -310,12 +310,85 @@ def prepare_worktree(args):
     return dict(result, reused=False)
 
 
+def relative_file(value):
+    value = value.replace('\\', '/')
+    parts = value.split('/')
+    require(value and not value.startswith('/') and not re.match(r'^[a-zA-Z]:', value)
+            and all(part not in ('', '.', '..') for part in parts),
+            '文件范围须为仓库相对文件路径，不使用绝对路径、目录或通配规则。')
+    return value
+
+
+def check_staged_files(args, ctx):
+    """Check index objects only; warnings are review signals, not purpose approval."""
+    raw = git(args.repo, 'diff', '--cached', '--raw', '-z', '--no-abbrev', '--no-renames',
+              '--no-ext-diff', '--no-textconv').split('\0')
+    entries = []
+    for i in range(0, len(raw) - 1, 2):
+        fields = raw[i].split()
+        entries.append(dict(path=raw[i + 1], status=fields[4], mode=fields[1], oid=fields[3]))
+    objects = sorted({entry['oid'] for entry in entries if entry['mode'] not in ('000000', '160000')})
+    sizes = {}
+    if objects:
+        result = subprocess.run(['git', '-c', 'core.longpaths=true', '-C', str(args.repo),
+                                 'cat-file', '--batch-check'], input='\n'.join(objects) + '\n',
+                                capture_output=True, encoding='utf-8')
+        require(result.returncode == 0, result.stderr.strip())
+        for line in result.stdout.splitlines():
+            fields = line.split()
+            require(len(fields) == 3 and fields[1] == 'blob', '暂存对象不可读取：' + line)
+            sizes[fields[0]] = int(fields[2])
+    binary = set()
+    for line in git(args.repo, 'diff', '--cached', '--numstat', '-z', '--no-renames',
+                    '--no-ext-diff', '--no-textconv').split('\0'):
+        if line:
+            added, removed, path = line.split('\t', 2)
+            if added == '-' or removed == '-':
+                binary.add(path)
+    allowed = {relative_file(path) for path in args.allow_file}
+    excluded = {relative_file(path) for path in args.exclude_file}
+    runtime = ['.runtime/']
+    if ctx.get('change_file'):
+        root = Path(git(args.repo, 'rev-parse', '--show-toplevel')).resolve()
+        try:
+            runtime.append((Path(ctx['change_file']).resolve().parent / '.runtime').relative_to(root).as_posix() + '/')
+        except ValueError:
+            pass  # A service repository does not own an external root's runtime directory.
+    violations, warnings, files = [], [], []
+    for entry in entries:
+        path, status = entry['path'], entry['status']
+        if allowed and path not in allowed:
+            violations.append(dict(path=path, reason='不在本次显式允许的文件范围'))
+        if status != 'D':
+            if path in excluded:
+                violations.append(dict(path=path, reason='本次显式排除的文件仍在暂存区'))
+            if any(path == prefix[:-1] or path.startswith(prefix) for prefix in runtime):
+                violations.append(dict(path=path, reason='已约定的 .runtime 运行产物不进入提交'))
+            parts = path.split('/')
+            suffix = Path(path).suffix.lower()
+            size = sizes.get(entry['oid'])
+            if suffix == '.json' and (('test' in parts and 'resources' in parts) or (size or 0) >= 65536):
+                warnings.append(dict(path=path, code='JSON_RESOURCE_REVIEW',
+                                     reason='核对真实消费、必要断言和最小样本；大小及引用不证明用途'))
+            if 'scripts' in parts and suffix in ('.py', '.ps1', '.sh', '.cmd', '.bat'):
+                warnings.append(dict(path=path, code='SCRIPT_PURPOSE_REVIEW',
+                                     reason='区分服务维护所需脚本与应归根需求的发布/运行辅助'))
+            if path in binary:
+                warnings.append(dict(path=path, code='BINARY_RESOURCE_REVIEW',
+                                     reason='核对真实消费及不可简化的格式/渲染断言，不按二进制后缀拒绝'))
+        files.append(dict(path=path, status=status, bytes=sizes.get(entry['oid']), binary=path in binary))
+    require(not violations, '暂存文件检查拒绝本次提交；未改动索引或文件：\n' +
+            json.dumps(violations, ensure_ascii=False))
+    return dict(source='index', files=files, warnings=warnings, semantic_review='required')
+
+
 def commit(args):
     ctx = check_branch(args.repo)
     message = Path(args.message_file).read_text(encoding='utf-8-sig')
     validate_message(message, ctx)
     require(git(args.repo, 'diff', '--cached', '--name-only'), '暂存区为空；先明确暂存本任务文件。')
     require(not (git_dir(args.repo) / 'MERGE_HEAD').exists(), '合并提交需单独审查，不由普通提交入口代办。')
+    file_check = check_staged_files(args, ctx)
     output = git(args.repo, 'commit', '--cleanup=verbatim', '-F', str(Path(args.message_file).resolve()))
     oid = git(args.repo, 'rev-parse', 'HEAD')
     with (git_dir(args.repo) / RECEIPTS).open('a', encoding='utf-8') as stream:
@@ -323,7 +396,7 @@ def commit(args):
                                     branch=ctx['branch']), ensure_ascii=False) + '\n')
     # Existing project hooks may change a message: verify the actual result without rewriting history.
     validate_message(git(args.repo, 'show', '-s', '--format=%B', oid), ctx)
-    return dict(commit=oid, output=output)
+    return dict(commit=oid, output=output, file_check=file_check)
 
 
 def audit(args):
@@ -446,6 +519,10 @@ def parser():
         cmd.add_argument('--repo', required=True)
         if action in ('check-commit', 'commit'):
             cmd.add_argument('--message-file', required=True)
+            cmd.add_argument('--allow-file', action='append', default=[],
+                             help='Exact Git-relative file in this commit scope; repeat for the complete scope')
+            cmd.add_argument('--exclude-file', action='append', default=[],
+                             help='Exact Git-relative file already excluded by the task or review; deletion is allowed')
         if action == 'create-branch':
             cmd.add_argument('--base', required=True, help='Existing local branch, e.g. main; no inferred base')
         if action in ('create-worktree', 'prepare-worktree'):
@@ -474,7 +551,7 @@ def main():
         elif args.action == 'check-commit':
             ctx = check_branch(args.repo)
             validate_message(Path(args.message_file).read_text(encoding='utf-8-sig'), ctx)
-            result = {'status': 'PASS'}
+            result = {'status': 'PASS', 'file_check': check_staged_files(args, ctx)}
         else:
             result = {'init': initialize, 'adopt': adopt, 'bind': bind, 'commit': commit,
                       'create-branch': create_branch, 'create-worktree': create_worktree,
