@@ -289,6 +289,109 @@ class FlowGitTest(unittest.TestCase):
             self.assertEqual(flow.git(self.repo, 'diff', '--cached', '--raw', '-z'), index)
             self.assertEqual(path.read_text(), '{"result":"local-only"}')
 
+    def test_commit_rejects_local_flow_config_even_when_explicitly_allowed(self):
+        self.bind()
+        relative = '.flow/config.yaml'
+        path = self.stage_resource(relative, 'project:\n  role: executor\n')
+        path.write_text('local configuration retained', encoding='utf-8')
+        index = flow.git(self.repo, 'diff', '--cached', '--raw', '-z')
+        message = self.message('glw-92995 chore 检查本地编排目录')
+        for kind in ('flow', 'adhoc'):
+            if kind == 'adhoc':
+                self.cli('bind', '--repo', self.repo, '--adhoc', '--existing',
+                         '--issue', 'glw-92995', '--replace')
+            for action in ('check-commit', 'commit'):
+                with self.subTest(kind=kind, action=action):
+                    result = self.cli(action, '--repo', self.repo, '--message-file', message,
+                                      '--allow-file', relative, ok=False)
+                    self.assertIn(relative, result.stderr)
+                    self.assertIn('本地编排资料', result.stderr)
+                    self.assertEqual(flow.git(self.repo, 'rev-parse', 'HEAD'), self.base)
+                    self.assertEqual(flow.git(self.repo, 'diff', '--cached', '--raw', '-z'), index)
+                    self.assertEqual(path.read_text(), 'local configuration retained')
+
+    def test_commit_rejects_tracked_flow_changes_and_allows_untracking_without_data_loss(self):
+        self.bind()
+        relative = '.flow/config.yaml'
+        path = self.stage_resource(relative, 'old local configuration')
+        flow.git(self.repo, 'commit', '-m', 'historical manual configuration')
+        head = flow.git(self.repo, 'rev-parse', 'HEAD')
+        self.stage_resource(relative, 'current local configuration')
+        for action in ('check-commit', 'commit'):
+            self.cli(action, '--repo', self.repo,
+                     '--message-file', self.message('glw-92995 chore 检查已跟踪编排资料'), ok=False)
+            self.assertEqual(flow.git(self.repo, 'rev-parse', 'HEAD'), head)
+        # Keep the latest local data while replacing the staged modification with a deletion.
+        flow.git(self.repo, 'restore', '--staged', '--', relative)
+        flow.git(self.repo, 'rm', '--cached', '--', relative)
+        result = self.cli('commit', '--repo', self.repo,
+                          '--message-file', self.message('glw-92995 chore 移出本地编排资料'))
+        self.assertEqual(result['file_check']['files'][0]['status'], 'D')
+        self.assertEqual(flow.git(self.repo, 'ls-tree', '-r', '--name-only', 'HEAD', '--', '.flow'), '')
+        self.assertEqual(path.read_text(), 'current local configuration')
+
+    def test_commit_rejects_rename_into_flow_but_allows_moving_out(self):
+        self.bind()
+        self.stage_resource('configuration.yaml', 'example')
+        flow.git(self.repo, 'commit', '-m', 'manual baseline')
+        (self.repo / '.flow').mkdir()
+        flow.git(self.repo, 'mv', 'configuration.yaml', '.flow/config.yaml')
+        result = self.cli('commit', '--repo', self.repo,
+                          '--message-file', self.message('glw-92995 chore 检查移动边界'), ok=False)
+        self.assertIn('.flow/config.yaml', result.stderr)
+        # Simulate an existing manual commit, then verify cleanup of that cumulative change.
+        flow.git(self.repo, 'commit', '-m', 'historical manual move')
+        flow.git(self.repo, 'mv', '.flow/config.yaml', 'configuration.yaml')
+        self.cli('commit', '--repo', self.repo,
+                 '--message-file', self.message('glw-92995 chore 清理错误目录归属'))
+        self.assertEqual(flow.git(self.repo, 'ls-tree', '-r', '--name-only', 'HEAD', '--', '.flow'), '')
+        self.assertEqual((self.repo / 'configuration.yaml').read_text(), 'example')
+
+    def test_commit_keeps_flow_source_and_nested_fixtures_and_unstaged_metadata(self):
+        self.bind()
+        local = self.repo / '.flow/config.yaml'
+        local.parent.mkdir()
+        local.write_text('local metadata', encoding='utf-8')
+        paths = ['flow/templates/example.yaml', 'src/test/resources/.flow/config.yaml', '.flow-example/input.txt']
+        for relative in paths:
+            self.stage_resource(relative, 'necessary source or fixture')
+        result = self.cli('commit', '--repo', self.repo,
+                          '--message-file', self.message('glw-92995 test 保留源码与必要夹具'))
+        self.assertEqual({f['path'] for f in result['file_check']['files']}, set(paths))
+        self.assertEqual(local.read_text(), 'local metadata')
+        self.assertEqual(flow.git(self.repo, 'ls-tree', '-r', '--name-only', 'HEAD', '--', '.flow'), '')
+
+    def test_commit_rejects_flow_gitlink_and_case_variants(self):
+        self.bind()
+        flow.git(self.repo, 'update-index', '--add', '--cacheinfo', '160000,' + '1' * 40 + ',.flow')
+        message = self.message('glw-92995 chore 检查目录替代形式')
+        self.cli('commit', '--repo', self.repo, '--message-file', message, ok=False)
+        flow.git(self.repo, 'restore', '--staged', '--', '.flow')
+        self.stage_resource('.FLOW/config.yaml', 'case variant')
+        self.cli('check-commit', '--repo', self.repo, '--message-file', message, ok=False)
+        self.assertEqual(flow.git(self.repo, 'rev-parse', 'HEAD'), self.base)
+
+    def test_local_flow_exclude_prevents_accidental_staging_and_force_add_still_blocks(self):
+        self.bind()
+        exclude = Path(flow.git(self.repo, 'rev-parse', '--git-path', 'info/exclude'))
+        if not exclude.is_absolute():
+            exclude = self.repo / exclude
+        before = exclude.read_text(encoding='utf-8')
+        exclude.write_text(before + '\n/.flow/\n', encoding='utf-8')
+        local = self.repo / '.flow/config.yaml'
+        local.parent.mkdir()
+        local.write_text('local configuration', encoding='utf-8')
+        self.pending()
+        flow.git(self.repo, 'add', '--all')
+        self.assertEqual(flow.git(self.repo, 'diff', '--cached', '--name-only'), 'a.txt')
+        self.assertFalse((self.repo / '.gitignore').exists())
+        self.assertTrue(exclude.read_text(encoding='utf-8').startswith(before))
+        flow.git(self.repo, 'add', '--force', '--', '.flow/config.yaml')
+        self.cli('commit', '--repo', self.repo,
+                 '--message-file', self.message('glw-92995 chore 检查忽略后的强制暂存'), ok=False)
+        self.assertEqual(flow.git(self.repo, 'rev-parse', 'HEAD'), self.base)
+        self.assertEqual(local.read_text(), 'local configuration')
+
     def test_commit_rejects_bound_root_runtime_but_not_test_directory_names(self):
         self.bind()
         local_change = self.repo / '.flow/changes' / self.change.parent.name / 'change.json'

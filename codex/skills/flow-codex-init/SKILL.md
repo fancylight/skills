@@ -10,6 +10,8 @@ Git写操作按 [git-conventions.md](../flow-codex-core/references/git-conventio
 读取 `../flow-codex-core/references/platform.md`。使用
 `../flow-codex-core/assets/templates/`.
 
+生成的仓库顶层 `.flow/` 资料仅保存在本地，不暂存或提交；已有 Git 仓库按 git-conventions.md 登记本地忽略，误跟踪内容的清理须保留本地文件。
+
 ## 根模式
 
 1. 探测候选服务仓库，只询问缺失的配置值。

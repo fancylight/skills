@@ -18,6 +18,10 @@ task、概要设计、业务和 st-api spec 必须读取这一身份；一个根
 
 ## 工作目录绑定与写操作
 
+仓库顶层 `/.flow/` 是本地编排资料，不暂存或提交新增、修改；明确允许文件范围也不能放行。已误跟踪的内容可在本次清理范围内仅提交删除（如 `git rm --cached -- <明确路径>`），保留本地配置、设计和证据，不删除磁盘资料、不重写历史。根阶段保存同样遵守此边界；`flow/` 源码目录及其他目录内的必要测试夹具不受此目录规则影响。
+
+初始化已有 Git 仓库时，将 `/.flow/` 幂等加入 `git rev-parse --git-path info/exclude` 定位的本地排除文件，保留其他规则；不为此修改共享 `.gitignore`，非 Git 目录跳过。忽略不能使已跟踪文件自动退出版本控制，也不能代替提交检查；已跟踪内容按上述范围清理。
+
 ```text
 python SCRIPT bind --repo REPO --change ROOT/.flow/changes/CHANGE/change.json
 python SCRIPT check-branch --repo REPO

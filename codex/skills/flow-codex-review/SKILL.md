@@ -37,6 +37,6 @@ description: 从原要求、业务预期和 OpenSpec 对一个 Flow spec 实现�
    - 检查 Mapper 契约测试覆盖 JOIN 键和禁止形态；在可运行 EXPLAIN 前不接受「性能已验证」声明，并要求测试/发布计划覆盖最终列表 SQL 与分页 count。
 4. test 模式先对照 canonical business 的具体输入、规则配置、独立预期/推导和反例，核对实际断言及最终存储/副作用观测能否验证用例；技术方法齐全不代表覆盖合理。额外检查：AC→场景→方法→断言覆盖、无理由 skip、fixtures 预留 ID 合规；审核测试实现正确性，
    不替代 test-design lifecycle verify。
-5. 检查本次新增/删除/修改文件是否有必要用途及正确归属；新增或扩大非源码产物时读取 [file-boundaries.md](references/file-boundaries.md)，对照暂存区和明确基线以来的累计差异，核对测试资源的真实消费、断言和最小必要范围，不以“测试需要”放行完整快照或需求发布材料。按 ../flow-codex-core/references/delivery.md 列出需同步的根设计/开发文档位置。只报告，不修文档。review 结论仅覆盖本次审核版本，不能证明后续提交或 report 已收尾。不要编辑文件、提交或扩大范围。
+5. 检查本次新增/删除/修改文件是否有必要用途及正确归属；涉及仓库顶层 .flow 或新增、扩大非源码产物时读取 [file-boundaries.md](references/file-boundaries.md)，对照暂存区和明确基线以来的累计差异，核对本地编排目录禁入、测试资源的真实消费、断言和最小必要范围，不以“测试需要”放行完整快照或需求发布材料。按 ../flow-codex-core/references/delivery.md 列出需同步的根设计/开发文档位置。只报告，不修文档。review 结论仅覆盖本次审核版本，不能证明后续提交或 report 已收尾。不要编辑文件、提交或扩大范围。
 6. 没有可执行问题时返回 `[REVIEW_RESULT] PASS`。
 7. 否则返回 `[REVIEW_RESULT] REJECT`，并附带简短的问题列表、文件和行号。

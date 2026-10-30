@@ -137,6 +137,8 @@ skills/
 
 Skills 在业务仓库中读写以下结构（完整字段见 [flow/docs/schema.md](./flow/docs/schema.md)）：
 
+Codex 将仓库顶层 `.flow/` 作为本地编排资料，禁止提交新增、修改；提交入口和 review 共同检查，已误跟踪内容仅移出版本控制并保留本地资料。本仓库的 `flow/` 源码目录正常提交。
+
 ```text
 {编排根目录}/
 └── .flow/

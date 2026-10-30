@@ -362,6 +362,8 @@ def check_staged_files(args, ctx):
         if status != 'D':
             if path in excluded:
                 violations.append(dict(path=path, reason='本次显式排除的文件仍在暂存区'))
+            if path.split('/')[0].casefold() == '.flow':
+                violations.append(dict(path=path, reason='仓库顶层 .flow 为本地编排资料，禁止新增或修改入提交；清理已跟踪内容可仅提交删除并保留本地文件'))
             if any(path == prefix[:-1] or path.startswith(prefix) for prefix in runtime):
                 violations.append(dict(path=path, reason='已约定的 .runtime 运行产物不进入提交'))
             parts = path.split('/')

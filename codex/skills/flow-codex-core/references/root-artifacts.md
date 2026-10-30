@@ -18,6 +18,8 @@
 
 ## 阶段检查与提交
 
+仓库顶层 `/.flow/` 按 git-conventions.md 仅本地维护，不暂存或提交新增、修改；本节的阶段保存对该目录表示维护并核对本地材料，不为提交而搬迁或复制设计。其他位置的正式需求产物仍按已约定范围提交；归档回收须先核对本地资料的长期保留。
+
 使用 core assets/scripts/flow-artifacts.py --change-dir <实际目录> --stage domain|design|implementation|delivery|test|archive。涉及服务 DDL 时追加 --spec-design <实际服务 design.md>；已约定独立交付文件追加 --required-file <需求内相对路径>。授权延期只在 design/implementation 传 --defer-docs-ref <既有用户指令引用>。
 
 脚本只读盘点用途、位置、缺失项、DDL文本差异和暂存范围；返回 UNVERIFIED 时审查原文，不把清单、字符串比较或退出码当作语义通过。FILE_PURPOSE 可补用途，FILE_LOCATION 需调整位置或核对可证实的存量/用户约定，不能仅登记文件名就放行。不得仅凭目录名/后缀删除。提交前核对全部暂存区，仅暂存本需求明确文件，经 git-conventions.md 的公共入口提交；未知或其他任务改动不得混入提交、删除或自动 stash。
