@@ -10,7 +10,7 @@
 |---|---|
 | 目录归档前 | 唯一需求、实际需求工作区、归档前状态和当前交付文档 |
 | 本地归档并提交后、展示收尾清单前 | 已归档目录、task 的 archived、移动后的文档与引用；结果随原收尾清单展示 |
-| 长期材料集成后、回收工作区前（有此步骤时） | 看板来源已切到回收范围外的正式保留位置，文档与最终提交一致 |
+| 长期材料集成后、回收工作区前（有此步骤时） | 根文档 Git 仓通常切到 main 正式工作区；非 Git/明确例外切到既定长期位置。来源在回收范围外，文档与最终提交一致 |
 | 获批收尾结束后、侧栏同步和整体完成报告前 | 重新读取最终来源、状态、列表和正文；有回收时确认不再引用被回收工作区 |
 
 已归档需求从当前实际进度接手；无移动、集成或回收时不制造这些操作，仍须最终回读。多需求逐个定位和报告，不用一个需求的通过代替其他需求。
@@ -20,7 +20,7 @@
 1. 从实际 task、change.json（存量缺失时用既有身份依据）、config、工作区绑定和基线确定需求名/编号、实际需求目录及长期保留目录。路径比较使用解析后的真实绝对路径；核对 Git 工作区/分支角色，不能只比较目录尾名。
 2. 发现 Flow Board MCP 工具，先 `list_roots`，再以返回的 `rootId`、`kind: change` 调用 `list_items`，用真实需求名/编号筛选，最后 `get_item`。根可能登记在主目录而实际材料位于其 Git worktree；以返回来源和本地绑定共同确认关联，不猜 rootId。结果截断时缩小查询；同一编号可能对应多个需求，须以精确目录身份消歧，不能选第一项或仅凭标题匹配。
 3. 核对 `root`、`item.id`（列表中为 `itemId`）、`issueId`（有时）、`workspace.id/path/branch/primary`、`sourcePath`、`availableWorkspaces`、`requestedWorkspaceId`（有时）、`warnings`。当前接口的 `workspace.path` 是 Flow 数据目录（通常为 `.flow` 或文档 worktree 数据根），不是必然的 Git checkout 根。`sourcePath` 必须解析到本次实际 task；主工作区的旧副本、另一 worktree 的同名需求不能算通过。
-4. 若来源错误而正确工作区唯一且出现在 `availableWorkspaces`，归档授权内可用 `select_workspace` 选择该返回的 workspaceId；这是看板偏好，不修改业务状态。随后必须重新 `get_item` 和读取文档。正确来源不可选、身份有歧义或绑定不符时先停止该需求目录归档/回收，核对根登记与既有绑定，不创建副本、改业务分支或猜测选择来凑结果。
+4. 归档前及本地归档后读取当前需求工作区，不能提前切到 main 的旧副本。按 archive-closeout.md 完成根文档 main 等正式位置集成后，若选中来源仍为需求 worktree，必须在归档授权内用 `select_workspace` 选择 `availableWorkspaces` 中已核实的正式来源；不等待删除 worktree 后自动回退。看板按来源偏好读取，不因 archived 自动判断 main 为权威或比较文档新旧；primary 标签也不能替代实际路径、分支和内容核对。来源本已正确则不重复选择。随后必须重新 `get_item`、`list_documents` 和 `read_document`，核验列表与正文均来自正式位置。这是看板偏好，不修改业务状态。正确来源不可选、身份有歧义或绑定不符时先停止该需求目录归档/回收，核对根登记与既有绑定，不创建副本、改业务分支或猜测选择来凑结果。
 5. 核对看板 `status`、`rawStatus`、`archivedLocation` 与实际 task 正文。首次目录归档前要求 completed，或按 archive 入口已有明示免集成测试例外完成受控转换；本次归档请求不等于免测试授权。in_progress/planning 属生命周期未完成，沿原流程补齐，不能因 spec 数量全勾选就改为 completed。归档后及已归档需求接手时，必须同时满足归档路径、task 正文 archived 和看板 archived；看板会优先按 archive 位置显示 archived，不能据此忽略 rawStatus/正文仍为 completed 的不一致。状态变更继续用 flow-task-status.py，不用看板状态修复工具代替生命周期。
 
 ## 列表、正文与交付内容

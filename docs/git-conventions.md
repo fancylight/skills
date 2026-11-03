@@ -1,6 +1,6 @@
 # Codex Git 命名与中文提交
 
-本功能约束 Agent 的需求目录、分支和提交，不改变单对话 Flow，不安装 Git hook。一个根需求共用 `glw-数字`，新目录为英文短名加初始交期，分支为 `feature/<目录>`；非 Flow 修复分支为 `bugfix/<英文短名>-<创建日期>`。提交例子：`glw-92995 fix 修复执行记录分段`；明确无编号的非 Flow 任务可用 `chore 更新本地配置`。描述与正文使用中文，允许必要技术标识。
+本功能约束 Agent 的需求目录、分支和提交，不改变单对话 Flow，不安装 Git hook。一个根需求共用 `glw-数字`，新目录为英文短名加初始交期，新增功能分支为 `feature/<目录>`，修复需求使用 `init --branch-prefix bugfix` 创建 `bugfix/<目录>`（省略参数仍默认 feature）；身份创建后严格匹配保存的完整分支，兼容已有合法 bugfix 元数据；非 Flow 修复分支为 `bugfix/<英文短名>-<创建日期>`。提交例子：`glw-92995 fix 修复执行记录分段`；明确无编号的非 Flow 任务可用 `chore 更新本地配置`。描述与正文使用中文，允许必要技术标识。
 
 实施者使用公共规则 [git-conventions.md](../codex/skills/flow-codex-core/references/git-conventions.md)；脚本命令帮助：`python flow/scripts/flow-git.py --help`。业务项目的 Python 路径应先验证，不假设 WindowsApps 的 python shim 可运行。
 

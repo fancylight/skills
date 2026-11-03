@@ -1,6 +1,6 @@
 # Flow Skill
 
-Codex 在阶段交接保存设计、派发及结果回填。归档先核验业务交付已合并到最新 origin/main，完成根与子 spec 本地提交，再统一展示 KB 变更、push 范围和 worktree 回收清单供确认；获批后推送、验证并回收符合条件的工作区。本地根无远端也须先保留长期材料。归档前主动核对 Flow Board 的需求身份、实际工作区、状态和文档；本地归档、长期集成及回收后回读最终来源，读取失败明确核验未完成。细则见 [归档收尾](codex/skills/flow-codex-core/references/archive-closeout.md) 与 [看板核验](codex/skills/flow-codex-core/references/archive-board.md)。文件用途与位置规则见 [根产物与阶段保存](codex/skills/flow-codex-core/references/root-artifacts.md)。
+Codex 在阶段交接保存设计、派发及结果回填。归档先核验业务交付已合并到最新 origin/main，完成根与子 spec 本地归档，再展示 KB、逐仓 push、根文档 main 集成及 worktree 回收清单；已有明确授权直接执行，其余范围统一确认。根文档使用独立 Git 仓需求 worktree 时，先在其中归档并提交，再集成到文档 main，切换并核验 Flow Board 正式来源，最后实际回收符合条件的根、业务和测试需求 worktree；保留逐项说明原因，不删除分支。无远端只免 push，非 Git 或仅本地编排资料按原规则长期保留，不强制提交业务仓顶层 .flow。多个需求串行收尾，同仓多 spec 的共用工作区不重复回收。归档前、本地归档、main 集成及回收后分别核对看板身份、来源、状态和文档；读取失败明确核验未完成，task 为 archived 不代表全部收尾完成。细则见 [归档收尾](codex/skills/flow-codex-core/references/archive-closeout.md) 与 [看板核验](codex/skills/flow-codex-core/references/archive-board.md)。文件用途与位置规则见 [根产物与阶段保存](codex/skills/flow-codex-core/references/root-artifacts.md)。
 
 全局工作站点能力见 [flow-codex-sites](codex/skills/flow-codex-sites/SKILL.md)：任意阶段或独立任务需要操作工作平台时，优先通过 Edge 查对应手册；普通查询不触发 feedback 建档。个人索引位于用户主目录 `.flow/worksites/README.md`，按平台、环境、操作维护，安装与回退不覆盖个人资料。成功的新操作自动沉淀，未验证范围明确保留；不将劳务动态菜单或 GBP 的某一模块当作通用固定路径。
 

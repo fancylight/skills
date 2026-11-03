@@ -531,6 +531,45 @@ class FlowGitTest(unittest.TestCase):
         self.assertEqual(flow.branch(self.repo), 'bugfix/fix-display-20260916')
         self.cli('bind', '--repo', self.repo, '--adhoc', '--branch', 'bugfix/bad-20260230', '--replace', ok=False)
 
+    def test_flow_bugfix_lifecycle(self):
+        result = self.cli('init', '--root', self.root, '--issue', 'glw-94002', '--title', '下拉框修复',
+                          '--slug', 'dropdown-extend-consistency', '--delivery-date', '20261030',
+                          '--branch-prefix', 'bugfix')
+        change = Path(result['change_file'])
+        self.assertEqual(result['branch'], 'bugfix/dropdown-extend-consistency-20261030')
+        self.assertFalse(flow.metadata(change)['legacy'])
+        target = self.root / 'bugfix-worktree'
+        self.cli('create-worktree', '--repo', self.repo, '--change', change, '--path', target, '--base', 'main')
+        self.cli('check-branch', '--repo', target)
+        (target / 'a.txt').write_text('fixed\n', encoding='utf-8')
+        flow.git(target, 'add', 'a.txt')
+        self.cli('commit', '--repo', target, '--message-file', self.message('glw-94002 fix 修复下拉框属性'))
+        self.cli('audit', '--repo', target, '--base', self.base, '--target', 'HEAD')
+        # A valid prefix cannot change an already-bound requirement identity.
+        data = flow.read(change)
+        data['branch'] = data['branch'].replace('bugfix/', 'feature/')
+        flow.write(change, data)
+        self.cli('check-branch', '--repo', target, ok=False)
+        flow.git(self.repo, 'worktree', 'remove', str(target))
+
+    def test_flow_bugfix_existing_metadata_and_invalid_branches(self):
+        # Previously written bugfix metadata can bind without marking a new requirement legacy.
+        data = flow.read(self.change)
+        data['branch'] = self.expected.replace('feature/', 'bugfix/')
+        flow.write(self.change, data)
+        self.cli('bind', '--repo', self.repo, '--change', self.change)
+        self.cli('create-branch', '--repo', self.repo, '--base', 'main')
+        self.cli('check-branch', '--repo', self.repo)
+        for invalid in ('bufgix/attendance-display-20260930', 'release/attendance-display-20260930',
+                        'bugfix/other-20260930', 'bugfix/attendance-display-20261030'):
+            with self.subTest(branch=invalid):
+                flow.write(self.change, dict(data, branch=invalid))
+                self.cli('check-branch', '--repo', self.repo, ok=False)
+        flow.write(self.change, data)
+        self.cli('init', '--root', self.root, '--issue', 'glw-92995', '--title', '考勤展示优化',
+                 '--slug', 'attendance-display', '--delivery-date', '20260930', ok=False)
+        self.assertEqual(flow.read(self.change), data)
+
     def test_legacy_exception_is_scoped(self):
         directory = self.root / '.flow/changes/old-name'
         directory.mkdir()

@@ -12,9 +12,9 @@
 python SCRIPT init --root ROOT --issue glw-92995 --title 考勤展示优化 --slug attendance-refinement-display --delivery-date 20260930
 ```
 
-生成 `.flow/changes/attendance-refinement-display-20260930/change.json`：version、requirement_id、title、slug、delivery_date、change_name、branch、legacy。完整分支为 `feature/attendance-refinement-display-20260930`。这是命名元数据，不是提前生成方案；首次 design 仍只做领域发现。延期不修改初始交期、目录或分支。
+生成 `.flow/changes/attendance-refinement-display-20260930/change.json`：version、requirement_id、title、slug、delivery_date、change_name、branch、legacy。完整分支为 `feature/attendance-refinement-display-20260930`。修复需求可在 init 时指定 `--branch-prefix bugfix`，默认仍为 `feature`；前缀保存于 branch，后续从元数据读取完整分支，不重新按默认模式渲染。已有合法的 `bugfix/<短名>-<交期>` 元数据同样有效，无需改成 legacy。这是命名元数据，不是提前生成方案；首次 design 仍只做领域发现。延期不修改初始交期、目录或分支。
 
-task、概要设计、业务和 st-api spec 必须读取这一身份；一个根需求全部提交贯穿同一需求号。根配置只保存格式 `branch_pattern: feature/{change_name}`、`commit_format: {requirement_id} {type} {description}`，禁止项目级固定 task_id。分支模式只渲染一次，文档使用元数据的完整 branch。
+task、概要设计、业务和 st-api spec 必须读取这一身份；一个根需求全部提交贯穿同一需求号。根配置只保存默认格式 `branch_pattern: feature/{change_name}`、`commit_format: {requirement_id} {type} {description}`，禁止项目级固定 task_id。新需求按业务类型选择 feature 或 bugfix，已有明确分支约定直接复用；身份创建后以元数据的完整 branch 为准，配置默认值不覆盖它。前缀、短名或交期变化均不能静默替换已绑定需求。
 
 ## 工作目录绑定与写操作
 

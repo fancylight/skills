@@ -75,7 +75,8 @@ def metadata(path):
     if not data.get('legacy'):
         require(SLUG.fullmatch(data['slug']), '英文短名必须为 kebab-case。')
         expected = data['slug'] + '-' + date(data['delivery_date'])
-        require(data['change_name'] == expected and data['branch'] == 'feature/' + expected,
+        require(data['change_name'] == expected and data['branch'] in
+                ('feature/' + expected, 'bugfix/' + expected),
                 '需求名/分支与初始短名、交期不一致。')
     else:
         require(data.get('evidence_repo') and data.get('branch'), '存量例外缺少分支证据。')
@@ -130,7 +131,7 @@ def initialize(args):
     target = Path(args.root).resolve() / '.flow' / 'changes' / name / 'change.json'
     data = dict(version=1, requirement_id=issue(args.issue), title=args.title,
                 slug=args.slug, delivery_date=args.delivery_date, change_name=name,
-                branch='feature/' + name, legacy=False)
+                branch=args.branch_prefix + '/' + name, legacy=False)
     require(HAN.search(args.title), '需求标题必须含中文。')
     if target.exists():
         require(read(target) == data, '已存在的需求身份不可覆盖；延期不修改初始交期。')
@@ -503,6 +504,8 @@ def parser():
     init = sub.add_parser('init')
     for name in ('root', 'issue', 'title', 'slug', 'delivery-date'):
         init.add_argument('--' + name, required=True)
+    init.add_argument('--branch-prefix', choices=('feature', 'bugfix'), default='feature',
+                      help='Requirement branch prefix; saved once in change.json')
     old = sub.add_parser('adopt')
     for name in ('change-dir', 'repo', 'issue', 'title'):
         old.add_argument('--' + name, required=True)

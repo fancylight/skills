@@ -17,6 +17,7 @@ knowledge_base:
 conventions:
   agent_git: "flow-v1"
   task_id_prefix: "glw"
+  # 默认模式；修复需求 init --branch-prefix bugfix，后续以 change.json.branch 为准
   branch_pattern: "feature/{change_name}"
   commit_format: "{requirement_id} {type} {description}"
   commit_language: "zh-CN"
