@@ -5,6 +5,8 @@ description: 只读验证 Flow 集成测试的 canonical test-cases、派生 sid
 
 # Codex Flow 集成测试验证
 
+需求阶段与测试环境验收/用户接收按 core [lifecycle-stages.md](../flow-codex-core/references/lifecycle-stages.md)；阶段名称不改变本入口权限和正式测试门禁。 本入口只读，不写状态、标题或分区。
+
 声明、实现和审核存储就绪检查及恢复旧需求时，读取 [test-readiness.md](../flow-codex-core/references/test-readiness.md)，核对实际数据源、只读报告必需项和当前 worktree 受控认证能力。
 
 进入本技能先按 `../flow-codex-core/references/test-observation.md` 记录阶段 `review`；阶段切换、暂停、恢复与交付由 Agent 调用计时入口，运行细分由 runner 生成。计时异常只警告，不阻断测试。

@@ -15,6 +15,8 @@ flow-board link --root <根目录绝对路径> --kind feedback --id <feedback_id
 
 ## 原生侧栏同步
 
+change 先读取 [lifecycle-stages.md](lifecycle-stages.md)；可用时用 get_stage_contract 核对契约，再通过 MCP plan_section_move 或下述 CLI 获取计划。缺工具时保留待同步项，不猜关联；契约冲突时不执行侧栏写入。
+
 在已授权写入流程中，创建/接手事项或权威状态写入并回读成功后，运行 `flow-board section-plan --root <根目录> --kind change|feedback --id <事项ID>` 获取最新状态、目标分区和已关联的本机 Codex 对话。只读 status/verify/check 不修改关联、标题或分区。面板服务没有原生标题或分区写入接口；由 Codex 应用工具执行。
 
 archive 按 [archive-closeout.md](archive-closeout.md) 完成收尾验收后再同步；仅本地产物已移入 archive、仍待确认或推送/回收未完成时，不由 archived 状态提前宣称整体收尾完成。
@@ -25,7 +27,10 @@ archive 按 [archive-closeout.md](archive-closeout.md) 完成收尾验收后再�
 |---|---|---|
 | planning | `[设计中]` | `需求开发(设计中)` |
 | in_progress | `[开发中]` | `需求开发(开发中)` |
-| completed / archived | `[已完成]` | `需求开发(已完成)` |
+| completed | `[待发版]` | `需求开发(待发版)` |
+| archived（必要收尾完成） | `[已完成]` | `需求开发(已完成)` |
+
+archive_pending=true 的新归档仍为待发版，不因目录已移动提前进入已完成。历史分区和未关联对话保持原位；仅同步本次获准处理、已核对接收及唯一关联的事项。置顶、跨主机和关联冲突沿原保护处理。
 
 需求对话同步包含两个独立动作：
 

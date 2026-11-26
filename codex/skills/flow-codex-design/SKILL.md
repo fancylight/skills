@@ -5,6 +5,8 @@ description: 为 Flow 需求进行领域发现和方案设计；用于新需求�
 
 # Codex Flow 设计
 
+需求阶段与测试环境验收/用户接收按 core [lifecycle-stages.md](../flow-codex-core/references/lifecycle-stages.md)；阶段名称不改变本入口权限和正式测试门禁。
+
 先确定本次需求和当前阶段，只问讨论中缺失的事实。用户明确先编码后补文档时按 core 的 root-artifacts.md 和 delivery.md 进入直接实施路径，不以此伪造设计通过。
 
 调查、评估、讨论方案仅做只读分析；只要求领域发现或草稿时完成指定产物，不进入方案设计。完整需求设计在当前对话完成领域、domain verify、方案和 design verify；已授权实施时通过现有 assign／直接实施规则继续，不因阶段结束重新请示。仅设计测试不启动正式测试运行。

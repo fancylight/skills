@@ -5,6 +5,8 @@ description: 实施已接收的 Flow spec 并完成自查、测试和交付。
 
 # Codex Flow 编码
 
+需求阶段与测试环境验收/用户接收按 core [lifecycle-stages.md](../flow-codex-core/references/lifecycle-stages.md)；阶段名称不改变本入口权限和正式测试门禁。
+
 Git写操作按 [git-conventions.md](../flow-codex-core/references/git-conventions.md)；只读任务不绑定或切换工作区。
 
 质量要求：读取 ../flow-codex-core/assets/templates/engineering-quality.md 的「实现与审核」。沿用现有结果与授权机制，不增加阶段。

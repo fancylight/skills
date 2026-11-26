@@ -5,6 +5,8 @@ description: 审核、静态校验和提交后记录 st-api 实现，串行更�
 
 # Codex Flow 集成测试汇报
 
+需求阶段与测试环境验收/用户接收按 core [lifecycle-stages.md](../flow-codex-core/references/lifecycle-stages.md)；阶段名称不改变本入口权限和正式测试门禁。 spec/测试代码或一次运行完成不代表根需求已接收，不在此自动推进 completed。
+
 本阶段只读盘点、延期和根文件保存按 core [root-artifacts.md](../flow-codex-core/references/root-artifacts.md)；只读入口不提交，写入/交付阶段只保存本次相关产物。
 
 

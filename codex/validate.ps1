@@ -149,7 +149,8 @@ Get-ChildItem -LiteralPath $skillsDir -Recurse -File -Filter '*.md' -ErrorAction
     "test-verify-checklist.md",
     "test-cases.yaml.tmpl",
     "integration-test-result.md.tmpl",
-    "domain-model.md.tmpl"
+    "domain-model.md.tmpl",
+    "开发文档模板.md.tmpl"
 ) | ForEach-Object {
     if (-not (Test-Path -LiteralPath (Join-Path $sharedTemplatesDir $_))) {
         $errors += "Missing integration-test template: $_"
@@ -157,6 +158,13 @@ Get-ChildItem -LiteralPath $skillsDir -Recurse -File -Filter '*.md' -ErrorAction
 }
 
 $sharedScriptsDir = Join-Path $projectRoot 'flow\scripts'
+$devDocValidator = Join-Path $sharedScriptsDir 'validate-dev-doc-format.ps1'
+if (-not (Test-Path -LiteralPath $devDocValidator)) { $errors += "Missing developer document format validator: $devDocValidator" }
+else {
+    $parseErrors = $null
+    [void][System.Management.Automation.Language.Parser]::ParseFile($devDocValidator, [ref]$null, [ref]$parseErrors)
+    if ($parseErrors.Count) { $errors += "PowerShell parse error in developer document format validator: $devDocValidator" }
+}
 foreach ($name in @('engineering-quality.md','java-need-braces.xml')) {
     if (-not (Test-Path -LiteralPath (Join-Path $sharedTemplatesDir $name))) { $errors += "Missing engineering quality resource: $name" }
 }

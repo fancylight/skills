@@ -17,6 +17,7 @@ FORMAL = {'change.json', 'domain-model.md', '概要设计.md', '开发文档.md'
 DIRECTORIES = {'design', 'delivery', 'database', 'release-sql', 'records', 'evidence',
                'execution-evidence', 'design-evidence', 'fixtures', 'progress'}
 LEGACY = ('progress-', '复盘-', 'execution-summary', 'automation-state.yaml.')
+HTTP_METHODS = {'GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'TRACE', 'CONNECT'}
 
 
 def git(directory, *args):
@@ -34,6 +35,102 @@ def sql_blocks(text):
             for statement in block.split(';') if re.match(r'\s*(?:ALTER|CREATE)\s+TABLE\b', statement, re.I)}
 
 
+def api_key(service, method, path):
+    method = method.upper()
+    if not re.fullmatch(r'[\w.-]+', service) or method not in HTTP_METHODS or not re.fullmatch(r'/[^\s?#|`]*', path):
+        return None
+    path = '/'.join('{}' if re.fullmatch(r'\{[\w.-]+\}|:[\w.-]+', part) else part
+                    for part in path.split('/'))
+    return service, method, path
+
+
+def current_section(text, heading):
+    """Find the named section outside Markdown comments, fences and history."""
+    text = re.sub(r'<!--.*?(?:-->|\Z)', lambda match: '\n' * match[0].count('\n'), text, flags=re.S)
+    lines, headings = text.splitlines(), []
+    fence = None
+    history_level = None
+    for index, line in enumerate(lines):
+        marker = re.match(r'^ {0,3}(`{3,}|~{3,})(.*)$', line)
+        if fence is not None:
+            if marker and marker[1][0] == fence[0] and len(marker[1]) >= len(fence) and not marker[2].strip():
+                fence = None
+            lines[index] = ''
+        elif marker:
+            fence = marker[1]
+            lines[index] = ''
+        else:
+            title = re.match(r'^ {0,3}(#{1,6})[ \t]+(.+?)[ \t]*#*\s*$', line)
+            if title:
+                level = len(title[1])
+                if history_level is not None and level <= history_level:
+                    history_level = None
+                if history_level is None:
+                    if re.match(r'^(?:变更记录|历史|旧版记录|已废弃)', title[2]):
+                        history_level = level
+                    else:
+                        headings.append((index, level, title[2]))
+            if history_level is not None:
+                lines[index] = ''
+    matches = [(index, level) for index, level, title in headings if re.fullmatch(heading, title)]
+    if len(matches) != 1:
+        reason = '当前章节重复' if matches else '缺少当前章节'
+        return (matches[0][0] + 1 if matches else None), [], reason
+    start, level = matches[0]
+    end = next((index for index, depth, _ in headings if index > start and depth <= level), len(lines))
+    return start + 1, lines[start + 1:end], None
+
+
+def table_cells(line):
+    line = line.strip()
+    if not line.startswith('|') or not line.endswith('|'):
+        return []
+    return [cell.strip() for cell in re.split(r'(?<!\\)\|', line[1:-1])]
+
+
+def current_api_rows(lines, require_change):
+    keys, header = set(), []
+    for index, line in enumerate(lines):
+        cells = table_cells(line)
+        if not cells:
+            header = []
+            continue
+        service_column = '服务名称' if '服务名称' in cells else '服务'
+        if '接口' in cells and service_column in cells:
+            divider = table_cells(lines[index + 1]) if index + 1 < len(lines) else []
+            valid = len(divider) == len(cells) and all(re.fullmatch(r':?-{3,}:?', cell) for cell in divider)
+            header = [cells.index('接口'), cells.index(service_column)] if valid else []
+            if require_change:
+                header = header + [cells.index('变更类型')] if header and '变更类型' in cells else []
+            continue
+        if not header or max(header) >= len(cells):
+            continue
+        endpoint = cells[header[0]].replace('`', '').split()
+        if len(endpoint) != 2:
+            continue
+        if require_change and cells[header[2]].strip('*` ').lstrip('🆕✏️ ').strip() not in ('新增', '修改'):
+            continue
+        key = api_key(cells[header[1]].strip('`'), *endpoint)
+        if key:
+            keys.add(key)
+    return keys
+
+
+def check_changed_apis(overview, development, changed_apis, finding):
+    documents = (
+        ('概要设计.md', '接口契约', r'接口契约(?:草稿)?', overview, False),
+        ('开发文档.md', '3.2.4 接口设计', r'3\.2\.4\s+接口设计', development, True),
+    )
+    for filename, section, heading, content, require_change in documents:
+        line, lines, problem = current_section(content, heading)
+        keys = current_api_rows(lines, require_change)
+        for service, method, path in sorted(set(map(tuple, changed_apis))):
+            if api_key(service, method, path) not in keys:
+                finding('FAIL', 'MISSING_CHANGED_API', dict(
+                    document=filename, section=section, line=line, service=service, method=method.upper(), path=path,
+                    reason=problem or '当前接口表缺少对应服务、方法和路径的登记'))
+
+
 def inspect_workspace(directory):
     root = Path(git(directory, 'rev-parse', '--show-toplevel').strip()).resolve()
     git_dir = Path(git(root, 'rev-parse', '--absolute-git-dir').strip()).resolve()
@@ -47,6 +144,12 @@ def inspect_workspace(directory):
 
 
 def inventory(args):
+    changed_apis = getattr(args, 'changed_api', [])
+    if changed_apis and args.stage != 'delivery':
+        raise ValueError('--changed-api 仅用于 --stage delivery。')
+    for service, method, path in changed_apis:
+        if api_key(service, method, path) is None:
+            raise ValueError(f'无效接口参数：{service} {method} {path}。需提供服务、HTTP 方法和路径。')
     directory = Path(args.change_dir).resolve(strict=True)
     if not directory.is_dir():
         raise ValueError('只接受实际需求目录。')
@@ -96,6 +199,8 @@ def inventory(args):
                 finding('FAIL', 'MISSING_DOCUMENT', name)
     development = directory / '开发文档.md'
     development_text = development.read_text(encoding='utf-8-sig') if development.is_file() else ''
+    if changed_apis:
+        check_changed_apis(declared, development_text, changed_apis, finding)
     storage_files = [overview, *directory.glob('*表设计.md'), *directory.glob('design/*表设计.md')]
     storage_files += [Path(path).resolve(strict=True) for path in args.spec_design]
     design_sql = set().union(*(sql_blocks(path.read_text(encoding='utf-8-sig'))
@@ -189,6 +294,8 @@ def main():
     parser.add_argument('--change-dir', required=True)
     parser.add_argument('--stage', required=True, choices=('domain', 'design', 'implementation', 'delivery', 'test', 'archive', 'cleanup'))
     parser.add_argument('--spec-design', action='append', default=[])
+    parser.add_argument('--changed-api', nargs=3, action='append', default=[], metavar=('SERVICE', 'METHOD', 'PATH'),
+                        help='Check a known added or modified HTTP endpoint in both current documents; repeat for delivery')
     parser.add_argument('--required-file', action='append', default=[], help='An explicitly agreed root artifact; not a blanket requirement for every change')
     parser.add_argument('--workspace-repo', action='append', default=[], help='Actual related Git worktree; repeat for business and test workspaces')
     parser.add_argument('--require-clean', action='store_true', help='Fail if any inspected whole worktree has staged, unstaged or untracked changes')

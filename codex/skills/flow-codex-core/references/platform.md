@@ -2,6 +2,8 @@
 
 ## Flow Board（可选）
 
+change 创建、接手、实施和交付前读取 [lifecycle-stages.md](lifecycle-stages.md)，统一四阶段、测试环境验收/用户接收、重开与归档中断语义。旧对话写入前重读当前安装规则，不沿用旧 completed 映射；feedback 不受该契约影响。
+
 在已授权写入流程中创建/接手需求或反馈，以及权威 Flow 状态写入并回读后，按 [conversation-links.md](conversation-links.md) 维护关联并同步 Codex 对话标题与分区。只读入口不修改侧栏；辅助工具不可用不阻断 Flow 生命周期，标题和分区不能代替业务状态。
 
 change 归档还须按 [archive-board.md](archive-board.md) 主动核对看板需求来源、状态和文档，并在长期集成/回收后回读。辅助工具失败时分别说明实际归档结果和未完成的看板核验；本地验证不能冒充看板读取成功。

@@ -77,7 +77,7 @@ if (Test-Path -LiteralPath $sharedTemplatesDir) {
     Write-Output ""
     Write-Output "Installing shared templates from $sharedTemplatesDir..."
 
-    foreach ($requiredTemplate in @('domain-model.md.tmpl','dev-doc-maintenance.md','dev-doc-update-rules.md','task-md-maintenance.md','verify-checklist.md','test-design.md.tmpl','test-plan.md.tmpl','test-verify-checklist.md')) {
+    foreach ($requiredTemplate in @('domain-model.md.tmpl','开发文档模板.md.tmpl','dev-doc-maintenance.md','dev-doc-update-rules.md','task-md-maintenance.md','verify-checklist.md','test-design.md.tmpl','test-plan.md.tmpl','test-verify-checklist.md')) {
         $requiredTemplatePath = Join-Path $sharedTemplatesDir $requiredTemplate
         if (-not (Test-Path -LiteralPath $requiredTemplatePath)) {
             throw "Required shared template not found: $requiredTemplatePath"
@@ -143,7 +143,7 @@ if (Test-Path -LiteralPath $sharedTemplatesDir) {
     # codex/scripts/*.ps1 are temporary shims only — always install from the shared source.
     $guardScriptsDir = Join-Path $projectRoot 'flow\scripts'
     New-Item -ItemType Directory -Force -Path $coreScriptsDir -WhatIf:$WhatIf | Out-Null
-    @('validate-test-artifacts.ps1', 'test-scope-guard.ps1', 'validate-domain-artifact.ps1', 'validate-test-cases.ps1', 'flow-test-controller.ps1', 'flow-test.ps1', 'test-timeline.ps1', 'controller-execution.ps1', 'controller-scope-review.ps1', 'resolve-test-environment.ps1', 'validate-test-environment.ps1', 'migrate-test-environment-manifest.ps1', 'check-java-style.ps1', 'flow-task-status.py', 'flow-artifact-paths.ps1', 'flow-artifacts.py', 'flow-archive.py', 'apifox-description.py') | ForEach-Object {
+    @('validate-test-artifacts.ps1', 'test-scope-guard.ps1', 'validate-domain-artifact.ps1', 'validate-dev-doc-format.ps1', 'validate-test-cases.ps1', 'flow-test-controller.ps1', 'flow-test.ps1', 'test-timeline.ps1', 'controller-execution.ps1', 'controller-scope-review.ps1', 'resolve-test-environment.ps1', 'validate-test-environment.ps1', 'migrate-test-environment-manifest.ps1', 'check-java-style.ps1', 'flow-task-status.py', 'flow-artifact-paths.ps1', 'flow-artifacts.py', 'flow-archive.py', 'apifox-description.py') | ForEach-Object {
         $source = Join-Path $guardScriptsDir $_
         if (-not (Test-Path -LiteralPath $source)) { throw "Required shared guard script not found: $source" }
         $raw = Get-Content -LiteralPath $source -Raw -Encoding UTF8

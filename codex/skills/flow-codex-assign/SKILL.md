@@ -5,6 +5,8 @@ description: 按依赖开始实施 Flow specs；默认单对话，明确授权�
 
 # Codex Flow 派发
 
+需求阶段与测试环境验收/用户接收按 core [lifecycle-stages.md](../flow-codex-core/references/lifecycle-stages.md)；阶段名称不改变本入口权限和正式测试门禁。
+
 Git写操作按 [git-conventions.md](../flow-codex-core/references/git-conventions.md)；只读任务不绑定或切换工作区。
 
 完整编排入口；不因用户只要求修复已有 spec 而自动派发。按 ../flow-codex-core/references/delivery.md 判断路径，默认当前对话串行。仅委派前核对项目规则与用户授权；不允许时继续单对话，不启动或恢复子 agent。只有已授权委派才读取 checkpoints.md、references/scheduler.md 和 child-agent-prompt.md。

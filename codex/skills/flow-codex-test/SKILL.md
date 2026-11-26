@@ -1,6 +1,6 @@
 ---
 name: flow-codex-test
-description: 在测试实现生命周期独立验证后编排 Flow 集成测试 runner，并仅在最终结果验证通过时更新完成状态。
+description: 编排 Flow 正式集成测试及结果验证；根需求另按测试环境验收或用户接收条件推进待发版。
 ---
 
 # Codex Flow 集成测试编排
@@ -69,7 +69,7 @@ v2 `RUN_ONCE` 由认证后的 `system-test.ps1` 按 schema 分派到 `run-resolv
    和原始报告路径；仅为 `execution` 时保留 evidence 并输出 `next: STOP_AWAIT_USER_AUTHORIZATION`。
 3. result PASS 才勾选 task 的“集成测试执行 PASS”，写入结果模板并输出：
 
-   当且仅当本需求全部业务 spec 已完成、所需集成测试的最终 result verify PASS、完成检查清单满足当前交付范围时，使用 core 的 `assets/scripts/flow-task-status.py set --task <task.md> --status completed --expect in_progress`，再 `check --status completed`；只完成一轮局部测试时保持 `in_progress`。状态回读后按 platform.md 同步关联对话标题与分区。
+   正式结果 PASS 仅证明绑定范围的测试结果；是否推进根需求按 core [lifecycle-stages.md](../flow-codex-core/references/lifecycle-stages.md)。全部当前交付完成，并有约定测试环境验收通过或用户明确接收时才写 completed（待发版）。正式本地结果 PASS 或局部切片完成单独不足以推进；用户接收不补造本节 PASS、不提升 ceiling。实际测试环境验收或用户接收可沿该 reference 独立收口，无需假造本地 runner 记录。
 
 ```text
 [INTEGRATION_TEST_RESULT] PASS

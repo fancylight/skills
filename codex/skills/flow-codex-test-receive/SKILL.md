@@ -5,6 +5,8 @@ description: 将 st-api 集成测试 spec 加载到 config 中 type=system-test 
 
 # Codex Flow 集成测试接收
 
+需求阶段与测试环境验收/用户接收按 core [lifecycle-stages.md](../flow-codex-core/references/lifecycle-stages.md)；阶段名称不改变本入口权限和正式测试门禁。
+
 进入本技能先按 `../flow-codex-core/references/test-observation.md` 记录阶段 `implementation`；阶段切换、暂停、恢复与交付由 Agent 调用计时入口，运行细分由 runner 生成。计时异常只警告，不阻断测试。
 
 

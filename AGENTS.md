@@ -150,3 +150,7 @@ Claude Code 完整指令见 [docs/claude-code.md](./docs/claude-code.md)（经 [
 ## Codex 需求工作区与阶段交付
 
 服务首次准备从origin/main更新后创建需求worktree，同仓spec共用、续作复用；根Git可选，实际目录可不同于编排根。规则按相关skill按需加载，单对话自行实现和根文档收尾，不使用委派专用限制。根表设计/DDL和Apifox在普通设计交付中完成；明确先编码授权可延期，正式完成前补齐。正式扩展登记用途，运行辅助进.runtime；阶段检查只提交本次产物。新对话按需求文件接手归档并处理KB候选，worktree按需回收。详细规则在已安装core references/root-artifacts.md与apifox-contracts.md。
+
+## Codex 需求四阶段
+
+planning=设计中，in_progress=开发中，completed=待发版，archived=已完成。测试环境约定验证通过或用户明确接受当前范围后才可待发版；本地测试、提交、部署和 spec 完成不能单独推进。免单项测试不等于整体接收，不伪造正式测试 PASS。新归档以 archive_pending 标记必要收尾，历史不批量迁移。入口与兼容规则见 codex/skills/flow-codex-core/references/lifecycle-stages.md；旧对话授权写入前重读安装副本。

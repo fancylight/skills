@@ -9,6 +9,7 @@ description: Flow 内部规则、模板和脚本索引；仅由相关 skill 按�
 
 | 本次操作 | 读取资源 |
 |---|---|
+| change 阶段、测试环境验收/用户接收、重开与归档中断 | [lifecycle-stages.md](references/lifecycle-stages.md) |
 | 创建身份、Git工作区或提交 | references/git-conventions.md |
 | 根产物、延期实施、阶段保存、接手/回收 | references/root-artifacts.md |
 | 根方案涉及职责/依赖或执行顺序风险，及相关设计/实现边界核验 | [design-boundaries.md](references/design-boundaries.md)；领域调查不读取 |

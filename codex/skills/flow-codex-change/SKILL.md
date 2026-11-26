@@ -18,11 +18,13 @@ Git写操作按 [git-conventions.md](../flow-codex-core/references/git-conventio
 设计、任务追踪、依赖关系和受影响服务的 OpenSpec 产物。重新检查受影响 specs 的 OpenSpec
 readiness。读取 ../flow-codex-core/references/delivery.md：原范围修复按 task-md-maintenance.md §3.3 重开原 spec，只有新增范围才用 §3.4 新增 spec；保留旧 Git 提交，以后续提交修复。
 
-若变更使已完成需求重新进入实施，在重开原 spec 或新增实施 spec 时，用 core 的 `assets/scripts/flow-task-status.py set --task <根 task.md> --status in_progress --expect completed`，随后 `check --status in_progress`。设计中的范围调整仍为 `planning`；已归档需求不得由脚本直接重开，应先按归档流程核对目录和历史。状态回读后按 platform.md 同步关联对话标题与分区。
+需求变更影响 `开发文档.md` 时按 core `assets/templates/dev-doc-update-rules.md` 原位更新，并执行 §A.4 的格式与内容自查。
+
+按 core [lifecycle-stages.md](../flow-codex-core/references/lifecycle-stages.md) 重开：业务/方案需重定回 planning，实施修复回 in_progress；用 `flow-task-status.py reopen --task TASK --status TARGET --expect OLD --reason <已批准原因>` 并 check。已归档需求先核对身份、所有仓库及目标冲突，获准受控恢复到 changes 后才 reopen，不直接改 archive 内状态或覆盖历史。状态回读后按 platform.md 同步。
 
 **新增 spec**：每个新 c 恰好一个 git 仓库；跨仓能力须拆成多个递增 c，禁止 `cN（service-a + service-b）`。写 task 开发顺序须符合 `task-md-maintenance.md` §2.2。
 
-**链路同步**：变更涉及接口新增/删除、路径变化或调用方变化时，**MUST** 同步更新 `操作链路.md`（新增步骤标 `new`/`changed` 并填 `owning spec`；废弃步骤删除或标注），并重跑 `flow-codex-verify`（`verify_mode=design`，§A+§C+§D+§E）确认 §D/§E 无 ERROR。
+**链路同步**：接口新增、删除、路径、调用方或可见请求/响应变化时，同步概要设计当前接口节、开发文档和受影响的操作链路。新增或变更步骤标 `new`/`changed` 并填 `owning spec`，废弃步骤删除或标注。重跑 `flow-codex-verify` 的设计模式核对 §D/§E。实施后的实际差异统一按 `delivery.md` 收尾。
 
 **SQL 契约同步**：变更新增/修改列表、分页、报表 SQL，或改变 JOIN / 选行 / 过滤逻辑时，**MUST** 同步更新根「数据访问契约」和受影响 OpenSpec；重跑 `flow-codex-verify`（`verify_mode=design`，含 §F.1–§F.3）确认无 ERROR。实现完成后重新设计 SQL 计划验证，归档前执行 `verify_mode=release`。
 

@@ -48,7 +48,8 @@ class TemporaryCase(unittest.TestCase):
 
     def identity(self, root=None):
         return Path(flow.initialize(argparse.Namespace(root=root or self.root, issue='GLW-93249',
-            title='考勤方式配置', slug='attendance-types', delivery_date='20261012'))['change_file'])
+            title='考勤方式配置', slug='attendance-types', delivery_date='20261012',
+            branch_prefix='feature'))['change_file'])
 
 
 class WorktreeTests(TemporaryCase):
@@ -163,17 +164,97 @@ class ArtifactTests(TemporaryCase):
         args.update(extra)
         return artifacts.inventory(argparse.Namespace(**args))
 
+    def test_changed_api_cli_checks_current_sections_and_service_identity_read_only(self):
+        directory = self.docs()
+        overview = directory / '概要设计.md'
+        development = directory / '开发文档.md'
+        overview.write_text('''## 接口契约
+
+| 接口 | 服务 | 当前契约与技术约束 |
+| --- | --- | --- |
+| GET /worker/{id} | app-bff | 返回开户行省份 |
+
+### 历史记录
+
+| 接口 | 服务 | 说明 |
+| --- | --- | --- |
+| GET /worker/{id} | register-service | 旧记录 |
+
+## 变更记录
+
+### 接口契约
+
+| 接口 | 服务 | 说明 |
+| --- | --- | --- |
+| GET /worker/{id} | register-service | 旧版接口表 |
+''', encoding='utf8')
+        development.write_text('''## 3 方案设计
+
+#### 3.2.4 接口设计
+
+**对外接口**
+
+| 序号 | 接口 | 服务名称 | 变更类型 |
+| --- | --- | --- | --- |
+| 1 | `GET /worker/{id}` | app-bff | ✏️修改 |
+
+**内部接口**
+
+| 序号 | 接口 | 服务名称 | 变更类型 |
+| --- | --- | --- | --- |
+| 2 | `GET /worker/{id}` | register-service | 修改 |
+''', encoding='utf8')
+        command = [sys.executable, '-B', str(SCRIPTS / 'flow-artifacts.py'), '--stage', 'delivery',
+                   '--change-dir', str(directory), '--changed-api', 'app-bff', 'GET', '/worker/:workerId',
+                   '--changed-api', 'register-service', 'GET', '/worker/{id}']
+
+        def run():
+            before = {path.name: path.read_bytes() for path in directory.iterdir()}
+            process = subprocess.run(command, capture_output=True, encoding='utf-8', check=False)
+            self.assertEqual(before, {path.name: path.read_bytes() for path in directory.iterdir()})
+            return process.returncode, json.loads(process.stdout)
+
+        code, result = run()
+        self.assertEqual(code, 1)
+        self.assertEqual(result['result'], 'FAIL')
+        locations = [finding['detail'] for finding in result['findings'] if finding['code'] == 'MISSING_CHANGED_API']
+        self.assertEqual([(item['document'], item['line'], item['service']) for item in locations],
+                         [('概要设计.md', 1, 'register-service')])
+
+        overview.write_text(overview.read_text(encoding='utf8').replace(
+            '\n\n### 历史记录', '\n| GET /worker/{id} | register-service | 从原银行卡返回省份 |\n\n### 历史记录', 1
+        ), encoding='utf8')
+        code, result = run()
+        self.assertEqual(code, 0)
+        self.assertEqual(result['result'], 'PASS')
+
+        text = development.read_text(encoding='utf8')
+        development.write_text(text.replace('| register-service | 修改 |', '| register-service | 不变 |'), encoding='utf8')
+        code, result = run()
+        self.assertEqual(code, 1)
+        self.assertEqual(result['findings'][0]['detail']['document'], '开发文档.md')
+
+    def test_internal_change_does_not_require_migration_of_old_contract(self):
+        directory = self.docs()
+        overview = directory / '概要设计.md'
+        overview.write_text('## 接口契约草稿\n\n沿用现有契约。\n', encoding='utf8')
+        before = overview.read_bytes()
+        self.assertEqual(self.check(directory, stage='delivery')['result'], 'PASS')
+        self.assertEqual(overview.read_bytes(), before)
+
     def save(self, repo, paths, description):
         flow.git(repo, 'add', '--', *paths)
         if not flow.git(repo, 'diff', '--cached', '--name-only'):
             return None
         message = self.root / 'message.txt'
         message.write_text('glw-93249 docs ' + description, encoding='utf8')
-        return flow.commit(argparse.Namespace(repo=repo, message_file=message))['commit']
+        return flow.commit(argparse.Namespace(repo=repo, message_file=message,
+                                              allow_file=[], exclude_file=[]))['commit']
 
     def bound_docs(self, name):
         repo = self.repo(name)
-        change = self.identity(repo)
+        # The Git-tracked orchestrator is nested. A repository's top-level .flow stays local.
+        change = self.identity(repo / 'orchestrator')
         flow.git(repo, 'switch', '-c', flow.metadata(change)['branch'])
         flow.bind(argparse.Namespace(repo=repo, change=change, issue=None, branch=None,
                                     existing=False, replace=False))
@@ -391,7 +472,8 @@ class ArtifactTests(TemporaryCase):
         bad_message.write_text('invalid commit', encoding='utf8')
         before_failure = flow.git(service, 'rev-parse', 'HEAD')
         with self.assertRaises(ValueError):
-            flow.commit(argparse.Namespace(repo=service, message_file=bad_message))
+            flow.commit(argparse.Namespace(repo=service, message_file=bad_message,
+                                            allow_file=[], exclude_file=[]))
         self.assertEqual(flow.git(service, 'rev-parse', 'HEAD'), before_failure)
         self.assertTrue(archived_spec.exists())
         self.assertEqual(self.check(directory, 'archive', workspace_repo=[service], require_clean=True)['result'], 'FAIL')

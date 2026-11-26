@@ -48,9 +48,9 @@ updated: YYYY-MM-DD          # 任何修改都必须更新此字段
 ---
 ```
 
-根需求状态必须随生命周期写入这一字段，而不是由 Codex 侧栏位置反推：设计在领域验证后首次生成 `task.md` 时写 `planning`；首个 spec 实际开始执行时写 `in_progress`；全部业务与要求的集成测试经最终结果验证后写 `completed`；归档门禁通过并移动根目录后写 `archived` 与 `archived` 日期。每次状态变化同时更新 `updated`。已完成范围重开时可从 `completed` 回到 `in_progress`。领域草稿阶段按设计门禁尚无 `task.md`，不能伪造已完成设计；看板应将其识别为领域设计中。
+根需求状态以此字段为准，不从侧栏反推。Codex 四阶段为 planning=设计中、in_progress=开发中、completed=待发版、archived=已完成；实际首次实施写 in_progress。当前范围完成且约定测试环境验收通过或用户明确接收才写 completed；本地 PASS、spec 全勾选、提交和部署不能单独满足。测试事实、具体免测和接收范围记入既有检查清单/实施记录，不补造 runner/result PASS。详见安装 core references/lifecycle-stages.md。新归档移动前 begin-archive 写 archive_pending: true，必要收尾完成后 finish-archive 写 archived 并移除标记；无标记历史归档保持原样。按原因用 reopen 回设计中或开发中，已归档先获准受控恢复目录，保留历史及旧提交。每次转换更新 updated；旧 Claude 安装保持独立规则。
 
-Codex 使用安装后的 `assets/scripts/flow-task-status.py` 执行 `check` / `set --task <task.md> --status <状态> [--expect <原状态>]`，并在写后重读检查。脚本拒绝跳级、状态缺失、重复字段及不匹配的原状态；不代替阶段门禁。归档时先检查 `completed`，完成目录移动后才设置 `archived`；任一步失败均不得报告归档完成。
+Codex 使用安装后的 assets/scripts/flow-task-status.py 执行 check/set、begin-archive/finish-archive 和 reopen，写后重读。脚本校验转换、预期状态、归档路径及 pending，不替代业务接收或归档门禁；旧 set archived 保留兼容，新的归档入口必须走 pending 流程。
 
 ### 2.2 开发顺序
 

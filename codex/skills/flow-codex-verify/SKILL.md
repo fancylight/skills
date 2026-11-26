@@ -5,6 +5,8 @@ description: 只读核验 Flow 领域事实、设计或发布条件；用于对�
 
 # Codex Flow 验证
 
+需求阶段与测试环境验收/用户接收按 core [lifecycle-stages.md](../flow-codex-core/references/lifecycle-stages.md)；阶段名称不改变本入口权限和正式测试门禁。 本入口只读，不写状态、标题或分区。
+
 对实际需求目录和明确 verify_mode 只读核验，不修文档、提交、运行 SQL 或测试。领域模式指定 verify_mode=domain。使用 core assets/templates/verify-checklist.md 的对应章节；模式细则按需读取 [modes.md](references/modes.md)。
 
 | 模式 | 适用检查 | 时机 |
@@ -15,7 +17,7 @@ description: 只读核验 Flow 领域事实、设计或发布条件；用于对�
 | full | §A+§B | 测试前 |
 | release | §A+§B+§F | 归档前 |
 
-所有包含 §A 的模式均执行 checklist §A.4 的开发文档内容审查：业务语义、必要 Mermaid 图、图文/验收一致性及正文边界。结合具体条件与结果判断，不以禁词、标题或图块数量代替审核；不据此声称业务运行通过。
+所有包含 §A 的模式均按 checklist §A.4 执行开发文档验证。运行 A.4.0 核对 §2 表格，再按实际内容核对总览、归位、表达及图文一致性。
 
 design 检查已验证 Fact ID 和适用根设计边界的传导、根存储设计、开发文档 DDL 和服务契约及 Apifox 同步；明确先编码授权时由 assign 转直接实施，不把延期当作 design PASS。domain 运行 validate-domain-artifact.ps1 后抽查原始事实，结构 PASS 不替代语义。
 

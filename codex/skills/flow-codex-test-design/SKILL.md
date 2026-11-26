@@ -5,6 +5,8 @@ description: 为已交付业务代码设计 Flow 集成测试场景和执行契�
 
 # Codex Flow 集成测试设计
 
+需求阶段与测试环境验收/用户接收按 core [lifecycle-stages.md](../flow-codex-core/references/lifecycle-stages.md)；阶段名称不改变本入口权限和正式测试门禁。
+
 声明、实现和审核存储就绪检查及恢复旧需求时，读取 [test-readiness.md](../flow-codex-core/references/test-readiness.md)，核对实际数据源、只读报告必需项和当前 worktree 受控认证能力。
 
 先明确需求、当前业务基线与本次范围。业务用例从独立预期建立；用户仅要求用例讨论/预览时只处理该部分，不默认启动正式运行。

@@ -6,6 +6,8 @@ Codex 在阶段交接保存设计、派发及结果回填。归档先核验业�
 
 Codex 默认支持单对话完成设计、自查、实施、测试及交付，多对话仅在用户授权时采用。首轮质量改进保留四项责任：独立预期、最小真实链路、受影响重验、当前构件与证据汇合。项目命令可接入本地执行器，实际执行 JUnit 断言并复查原始报告；详见 [首轮交付与本地闭环](codex/skills/flow-codex-core/references/first-delivery.md)。本地通过不替代完整 Flow 或目标部署验收。
 
+开发文档用于日常查业务和接入，概要设计维护当前技术决定。正式变更和对话中直接修改都从实际差异核对入口、根设计和验收证据，交付反馈沿用原记录。见 [根产物职责](codex/skills/flow-codex-core/references/root-artifacts.md#文档责任与位置) 和 [收尾责任](codex/skills/flow-codex-core/references/delivery.md#收尾责任)。
+
 已授权完整设计时，当前对话连续完成领域发现、领域验证、方案及设计验证；只读讨论、领域草稿或测试设计保持各自范围，不自动进入实施或正式测试。编码自查复用现有 review 的适用检查并标 self，先按原始要求和实现前基线核对超范围行为，再核对遗漏要求；复用旧机制也要审查其适用范围是否扩大，不能靠回写设计自证合规。
 
 多服务、多 Agent 协作研发的 **Skills 工作流框架**。把需求拆分、设计、编码、审核、测试、汇报、集成验证和知识沉淀，编码成可被 AI Agent 重复执行的指令集。
@@ -280,3 +282,7 @@ GPT-6 与 GPT-5.6 Sol 共用规则，模型效果以真实回放为准；未运�
 需求状态回读后同步关联 Codex 对话的标题状态标记与侧栏分区：设计中、开发中、已完成（含归档）。保留业务名称、角色标签与日期，两项分别回读和报告；只读查询不修改侧栏。规则统一维护在 [对话关联与侧栏同步](codex/skills/flow-codex-core/references/conversation-links.md)。
 
 服务首次准备从origin/main更新后创建需求worktree，同仓spec共用、续作复用；根Git可选，实际目录可不同于编排根。规则按相关skill按需加载，单对话自行实现和根文档收尾，不使用委派专用限制。根表设计/DDL和Apifox在普通设计交付中完成；明确先编码授权可延期，正式完成前补齐。正式扩展登记用途，运行辅助进.runtime；阶段检查只提交本次产物。新对话按需求文件接手归档并处理KB候选，worktree按需回收。详细规则在已安装core references/root-artifacts.md与apifox-contracts.md。
+
+## Codex 需求四阶段
+
+planning=设计中，in_progress=开发中，completed=待发版，archived=已完成。测试环境约定验证通过或用户明确接受当前范围后才可待发版；本地测试、提交、部署和 spec 完成不能单独推进。免单项测试不等于整体接收，不伪造正式测试 PASS。新归档以 archive_pending 标记必要收尾，历史不批量迁移。入口与兼容规则见 codex/skills/flow-codex-core/references/lifecycle-stages.md；旧对话授权写入前重读安装副本。
