@@ -1,13 +1,16 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('run','cleanup')] [string]$Command = 'run',
+    [ValidateSet('run','cleanup','up','doctor','restart','down','run-ready')] [string]$Command = 'run',
     [string]$ResolvedManifestPath,
     [string]$ExpectedFingerprint,
     [Parameter(Mandatory = $true)] [string]$OutputPath,
     [string]$StatePath = '',
     [int]$ProbeTimeoutMs = 1000,
     [int]$StartupTimeoutMs = 120000,
-    [int]$SuiteTimeoutMs = 600000
+    [int]$SuiteTimeoutMs = 600000,
+    [string]$PoolPath = '',
+    [string]$ServiceId = '',
+    [string]$OrchRoot = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -29,6 +32,11 @@ $cleanupMode = $false
 $primaryFailure = $null
 $readinessReport = $null
 $stepClock=[DateTime]::UtcNow
+$residentMode = $Command -in @('up','doctor','restart','down','run-ready')
+$executeSuite = $Command -in @('run','run-ready')
+$residentProcesses = @{}
+$startingResidentId = ''
+$residentStatePath = ''
 
 function Get-BudgetTimeout([int]$Requested) {
     if (-not $env:FLOW_EXECUTION_DEADLINE) { return $Requested }
@@ -79,6 +87,42 @@ function Write-OwnedState {
     $parent = Split-Path -Parent $runtimeStatePath
     if (-not (Test-Path -LiteralPath $parent -PathType Container)) { [void](New-Item -ItemType Directory -Path $parent -Force) }
     [IO.File]::WriteAllText($runtimeStatePath, ($state | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
+}
+
+function Write-ResidentState {
+    $state = [ordered]@{ schemaVersion=1; processes=@($residentProcesses.Values | Sort-Object { $_.id }) }
+    $pending = "$residentStatePath.tmp"
+    [IO.File]::WriteAllText($pending, ($state | ConvertTo-Json -Depth 5), [Text.UTF8Encoding]::new($false))
+    Move-Item -LiteralPath $pending -Destination $residentStatePath -Force
+}
+
+function Test-OwnedProcessIdentity($Record) {
+    $process = Get-Process -Id ([int]$Record.pid) -ErrorAction SilentlyContinue
+    if ($null -eq $process) { return $false }
+    try { return $process.StartTime.ToUniversalTime().Ticks -eq ([datetimeoffset]$Record.startedAtUtc).UtcDateTime.Ticks }
+    catch { return $false }
+}
+
+function Remove-ResidentProcess([string]$Id) {
+    $record = $residentProcesses[$Id]
+    if ($null -eq $record) { return $true }
+    if (-not (Stop-OwnedRecord $record)) { return $false }
+    $residentProcesses.Remove($Id)
+    Write-ResidentState
+    return $true
+}
+
+function Use-ResidentProcess([string]$Id, [string]$Key, $Probe, [bool]$AllowStart) {
+    $record = $residentProcesses[$Id]
+    if ($record -and (Test-OwnedProcessIdentity $record)) {
+        if ($record.key -ne $Key -or $null -eq $Probe -or -not (Invoke-Probe $Probe)) {
+            Stop-Run 'CONFIG_INFRA' "resident process is stale or unhealthy: $Id; use env restart for a SUT, or env down/up for shared resources"
+        }
+        Add-Step "resident-$Id" 'resident' 'PASS' 'NONE' 'healthy resident process reused' $Id
+        return $true
+    }
+    if (-not $AllowStart) { Stop-Run 'CONFIG_INFRA' "resident process is missing: $Id; use env up before running tests" }
+    return $false
 }
 
 function Stop-OwnedRecord($Record) {
@@ -167,17 +211,33 @@ function Quote-Argument([string]$Value) {
     return '"' + $Value.Replace('"', '\"') + '"'
 }
 
-function Start-OwnedProcess([string]$Id, [string]$Executable, $Arguments, [string]$WorkingDirectory, [string]$LogDirectory) {
+function Start-OwnedProcess([string]$Id, [string]$Executable, $Arguments, [string]$WorkingDirectory, [string]$LogDirectory, [string]$ResidentKey = '', [string]$Revision = '') {
     $null=Get-BudgetTimeout $StartupTimeoutMs
+    if ($ResidentKey) {
+        $LogDirectory = Join-Path $PoolPath 'logs'
+        [void](New-Item -ItemType Directory -Path $LogDirectory -Force)
+    }
     $stdout = Join-Path $LogDirectory "$Id.stdout.log"
     $stderr = Join-Path $LogDirectory "$Id.stderr.log"
     $argumentLine = (@($Arguments | ForEach-Object { Quote-Argument ([string]$_) }) -join ' ')
+    $startParams = @{ FilePath=$Executable; ArgumentList=$argumentLine; WorkingDirectory=$WorkingDirectory; RedirectStandardOutput=$stdout; RedirectStandardError=$stderr; PassThru=$true; WindowStyle='Hidden' }
+    if ($Executable -match '(?i)(^|[\\/])powershell(\.exe)?$') {
+        $stdinNull = Join-Path $LogDirectory '.stdin-empty'
+        if (-not (Test-Path -LiteralPath $stdinNull -PathType Leaf)) { [IO.File]::WriteAllBytes($stdinNull, [byte[]]@()) }
+        $startParams.RedirectStandardInput = $stdinNull
+    }
     try {
-        $process = Start-Process -FilePath $Executable -ArgumentList $argumentLine -WorkingDirectory $WorkingDirectory -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru -WindowStyle Hidden
+        $process = Start-Process @startParams
     } catch { Stop-Run 'CONFIG_INFRA' "could not start $Id" }
     $record = [ordered]@{ id=$Id; process=$process; startedAtUtc=$process.StartTime.ToUniversalTime().ToString('o'); stdout=$stdout; stderr=$stderr }
-    $ownedProcesses.Add($record)
-    Write-OwnedState
+    if ($ResidentKey) {
+        $residentProcesses[$Id] = [ordered]@{ id=$Id; pid=$process.Id; startedAtUtc=$record.startedAtUtc; key=$ResidentKey; revision=$Revision }
+        $script:startingResidentId = $Id
+        Write-ResidentState
+    } else {
+        $ownedProcesses.Add($record)
+        Write-OwnedState
+    }
     return $record
 }
 
@@ -216,6 +276,30 @@ function Get-ProbeById($Resolved, [string]$Id) {
     return @($Resolved.probes | Where-Object { [string]$_.id -eq $Id } | Select-Object -First 1)[0]
 }
 
+function Invoke-RunPreparation {
+    if (@($resolved.runner.prepare | Where-Object { $_ }).Count -gt 0) {
+        $script:prepareAttempted = $true
+        $prepare = @($resolved.runner.prepare)
+        $prepareExit = Invoke-OwnedCommand 'fixture-prepare' ([string]$prepare[0]) @($prepare | Select-Object -Skip 1) $testRoot $logDirectory
+        if ($resolved.PSObject.Properties.Name -contains 'fixtureSchema') {
+            $readinessPath = Join-Path $outputParent 'preparation-report.json'
+            if (-not (Test-Path -LiteralPath $readinessPath -PathType Leaf)) { Stop-Run 'TEST_HARNESS' 'prepare did not produce preparation-report.json' }
+            $script:readinessReport = Get-Content -LiteralPath $readinessPath -Raw -Encoding utf8 | ConvertFrom-Json
+            try { Assert-TestReadinessReport $resolved $readinessReport $env:FLOW_RUN_ID @(([string]$env:FLOW_SCENARIO_IDS).Split(',') | Where-Object { $_ }) }
+            catch { $category=if ($_.Exception.Message -match '^\[([A-Z_]+)\]') { $Matches[1] } else { 'TEST_HARNESS' }; Stop-Run $category $_.Exception.Message }
+        }
+        if ($prepareExit -ne 0) { Stop-Run $(if ($prepareExit -eq 78) { 'CONFIG_INFRA' } else { 'TEST_HARNESS' }) "fixture contract preparation failed (exit code $prepareExit)" }
+        Add-Step 'fixture-prepare' 'prepare' 'PASS' 'NONE' 'fixture contracts registered and verified'
+    }
+    if ($resolved.PSObject.Properties.Name -contains 'fixtureSchema') {
+        if (@($resolved.fixtureSchema).Count -gt 0 -and $null -eq $readinessReport) { Stop-Run 'TEST_HARNESS' 'Storage readiness was not checked' }
+        if ($null -eq $readinessReport) {
+            $script:readinessReport=[ordered]@{schemaVersion=1;mode='runtime-readiness';result='PASS';configurationFingerprint=$resolved.configurationFingerprint;executionContractHash=$resolved.executionContractHash;runId=$env:FLOW_RUN_ID;scenarioIds=@(([string]$env:FLOW_SCENARIO_IDS).Split(',') | Where-Object { $_ });checks=@()}
+        }
+        Add-Step 'runtime-readiness' 'readiness' 'PASS' 'NONE' 'Every declared storage prerequisite passed'
+    }
+}
+
 function Assert-ContractIntegrity($Resolved) {
     $contract = [ordered]@{
         configurationInput=[ordered]@{ ownership=[string]$Resolved.configuration.ownership; environmentFile=[string]$Resolved.configuration.environmentFile }
@@ -250,7 +334,22 @@ $outputFullPath = Get-CanonicalPath $OutputPath
 $outputDirectory = Split-Path -Parent $outputFullPath
 if (-not (Test-Path -LiteralPath $outputDirectory -PathType Container)) { [void](New-Item -ItemType Directory -Path $outputDirectory -Force) }
 $runtimeStatePath = if ([string]::IsNullOrWhiteSpace($StatePath)) { Join-Path (Split-Path -Parent $outputFullPath) '.resolved-environment-state.json' } else { Get-CanonicalPath $StatePath }
-if ($Command -eq 'cleanup') {
+if ($residentMode) {
+    if (-not $PoolPath) { throw 'Resident environment operations require PoolPath.' }
+    if ($OrchRoot) { $env:FLOW_ORCH_ROOT = (Resolve-Path -LiteralPath $OrchRoot).Path }
+    $PoolPath = Get-CanonicalPath $PoolPath
+    [void](New-Item -ItemType Directory -Path $PoolPath -Force)
+    # Serialize local runs and process changes against the same owned endpoints.
+    $poolLock = [IO.File]::Open((Join-Path $PoolPath 'processes.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+    $residentStatePath = Join-Path $PoolPath 'processes.json'
+    $runtimeStatePath = Join-Path $PoolPath 'run-owned.json'
+    if (Test-Path -LiteralPath $residentStatePath -PathType Leaf) {
+        $savedPool = Get-Content -LiteralPath $residentStatePath -Raw -Encoding utf8 | ConvertFrom-Json
+        if ([int]$savedPool.schemaVersion -ne 1 -or $null -eq $savedPool.processes) { throw 'Invalid resident process registry.' }
+        foreach ($record in @($savedPool.processes)) { $residentProcesses[[string]$record.id] = $record }
+    }
+}
+if ($Command -in @('cleanup','down')) {
     $cleanupSteps = [System.Collections.Generic.List[object]]::new()
     $cleanupPass = $true
     if (Test-Path -LiteralPath $runtimeStatePath -PathType Leaf) {
@@ -268,6 +367,14 @@ if ($Command -eq 'cleanup') {
         if ($null -eq $staleState -or [int]$staleState.schemaVersion -ne 1 -or $null -eq $staleState.processes) { $cleanupPass=$false }
         if ($cleanupPass) { Remove-Item -LiteralPath $runtimeStatePath -Force }
     }
+    if ($Command -eq 'down') {
+        foreach ($id in @($residentProcesses.Keys | Sort-Object -Descending)) {
+            $stopped = Remove-ResidentProcess $id
+            $cleanupSteps.Add([ordered]@{ stepId="cleanup-$id"; result=$(if ($stopped) { 'PASS' } else { 'BLOCKED' }); category=$(if ($stopped) { 'NONE' } else { 'CONFIG_INFRA' }) })
+            if (-not $stopped) { $cleanupPass = $false }
+        }
+        $poolLock.Dispose()
+    }
     $cleanupReport = [ordered]@{ schemaVersion=1; result=$(if ($cleanupPass) { 'PASS' } else { 'BLOCKED' }); mode='resolved-environment-cleanup'; steps=@($cleanupSteps) }
     [IO.File]::WriteAllText($outputFullPath, ($cleanupReport | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
     if ($cleanupPass) { Write-Output '[RESOLVED_ENVIRONMENT_CLEANUP] PASS'; exit 0 }
@@ -278,7 +385,7 @@ if ([string]::IsNullOrWhiteSpace($ResolvedManifestPath) -or [string]::IsNullOrWh
     throw 'run requires ResolvedManifestPath and ExpectedFingerprint'
 }
 
-if (Test-Path -LiteralPath $runtimeStatePath) {
+if ($Command -ne 'doctor' -and (Test-Path -LiteralPath $runtimeStatePath)) {
     throw 'existing owned-process state must be resolved before another run; state was retained'
 }
 
@@ -296,27 +403,41 @@ try {
             Stop-Run 'CONFIG_INFRA' "$inputName input drifted after environment verification"
         }
     }
-    if ((Get-GitHead ([string]$resolved.configuration.provider.repository)) -ne [string]$resolved.configuration.provider.revision) {
-        Stop-Run 'CONFIG_INFRA' 'configuration provider revision drifted after environment verification'
+    if (-not $residentMode) {
+        if ((Get-GitHead ([string]$resolved.configuration.provider.repository)) -ne [string]$resolved.configuration.provider.revision) {
+            Stop-Run 'CONFIG_INFRA' 'configuration provider revision drifted after environment verification'
+        }
+        if ((Get-GitHead ([string]$resolved.configuration.provider.configurationRepository)) -ne [string]$resolved.configuration.provider.configurationRevision) {
+            Stop-Run 'CONFIG_INFRA' 'configuration content revision drifted after environment verification'
+        }
+        foreach ($sut in @($resolved.suts)) {
+            if ((Get-GitHead ([string]$sut.repository)) -ne [string]$sut.revision) { Stop-Run 'CONFIG_INFRA' "SUT revision drifted after environment verification: $($sut.id)" }
+        }
     }
-    if ((Get-GitHead ([string]$resolved.configuration.provider.configurationRepository)) -ne [string]$resolved.configuration.provider.configurationRevision) {
-        Stop-Run 'CONFIG_INFRA' 'configuration content revision drifted after environment verification'
-    }
-    foreach ($sut in @($resolved.suts)) {
-        if ((Get-GitHead ([string]$sut.repository)) -ne [string]$sut.revision) { Stop-Run 'CONFIG_INFRA' "SUT revision drifted after environment verification: $($sut.id)" }
-    }
+    $currentTargetHashes = @{}
     foreach ($target in @($resolved.configuration.targets)) {
         try { $actualTargetHash = if (Test-Path -LiteralPath ([string]$target.absoluteFile) -PathType Leaf) { Get-RedactedContentHash ([string]$target.absoluteFile) } else { '' } }
         catch { Stop-Run 'CONFIG_INFRA' "configuration target became unsafe after environment verification: $($target.application)/$($target.profile)" }
-        if ([string]::IsNullOrWhiteSpace($actualTargetHash) -or $actualTargetHash -ne [string]$target.contentHash) {
+        if ([string]::IsNullOrWhiteSpace($actualTargetHash) -or (-not $residentMode -and $actualTargetHash -ne [string]$target.contentHash)) {
             Stop-Run 'CONFIG_INFRA' "configuration target drifted after environment verification: $($target.application)/$($target.profile)"
         }
+        $currentTargetHashes[[string]$target.absoluteFile] = $actualTargetHash
     }
-    Add-Step 'source-lock' 'preflight' 'PASS' 'NONE' 'input hashes and provider/SUT revisions remain locked'
+    if (-not $residentMode) { Add-Step 'source-lock' 'preflight' 'PASS' 'NONE' 'input hashes and provider/SUT revisions remain locked' }
 
     $testRoot = Get-CanonicalPath ([string]$resolved.runner.workingDirectory)
     $environmentFile = Get-CanonicalPath (Join-Path $testRoot ([string]$resolved.configuration.environmentFile))
     $environmentValues = Read-EnvironmentFile $environmentFile
+    if ($residentMode) {
+        $localEnvironmentHash = Get-FileHashLower $environmentFile
+        $providerRevision = Get-GitHead ([string]$resolved.configuration.provider.repository)
+        if (-not $providerRevision) { Stop-Run 'CONFIG_INFRA' 'configuration provider checkout is unavailable' }
+        if ($Command -eq 'restart' -and $ServiceId -notin @($resolved.suts.id)) {
+            Stop-Run 'CONFIG_INFRA' "unknown SUT: $ServiceId"
+        }
+        $environmentValues['FLOW_RESOLVED_MANIFEST'] = $resolvedPath
+        $repositoryGroups = $resolved.suts | Group-Object repository -AsHashTable -AsString
+    }
     foreach ($name in @($environmentValues.Keys)) {
         $environmentRestore[$name] = [Environment]::GetEnvironmentVariable($name)
         [Environment]::SetEnvironmentVariable($name, [string]$environmentValues[$name])
@@ -329,13 +450,13 @@ try {
     $logDirectory = Join-Path ([IO.Path]::GetTempPath()) ('.flow-runtime-' + [guid]::NewGuid().ToString('N'))
     [void](New-Item -ItemType Directory -Path $logDirectory -Force)
 
-    if (@($resolved.runner.check | Where-Object { $_ }).Count -gt 0) {
+    if ($Command -in @('up','run') -and @($resolved.runner.check | Where-Object { $_ }).Count -gt 0) {
         $check=@($resolved.runner.check)
         $checkExit=Invoke-OwnedCommand 'dependency-check' ([string]$check[0]) @($check | Select-Object -Skip 1) $testRoot $logDirectory
         if($checkExit -ne 0){Stop-Run 'TEST_HARNESS' "Actual runtime dependency check failed (exit $checkExit); repair the declared interpreter/dependencies before starting services"}
         Add-Step 'dependency-check' 'dependency-check' 'PASS' 'NONE' 'Actual declared runtime dependency command succeeded; no business readiness claimed'
     }
-    $projectPolicy = Find-ProjectEnvironmentPolicy $resolved
+    $projectPolicy = if ($Command -in @('up','run')) { Find-ProjectEnvironmentPolicy $resolved }
     if ($projectPolicy) {
         $preparation = Invoke-ProjectEnvironmentPrepare -Resolved $resolved -PolicyPath $projectPolicy -Ensure
         $preparationPath = Join-Path $outputParent 'project-environment.json'
@@ -353,6 +474,12 @@ try {
             continue
         }
         $probe = Get-ProbeById $resolved ([string]$resource.readinessProbe)
+        $resourceKey = ''
+        if ($residentMode) {
+            $resourceKey = Get-StringHash ((@($resource, $probe, $providerRevision, $localEnvironmentHash) | ConvertTo-Json -Depth 12 -Compress))
+            if ($residentProcesses.ContainsKey([string]$resourceId) -and
+                (Use-ResidentProcess ([string]$resourceId) $resourceKey $probe ($Command -eq 'up'))) { continue }
+        }
         if (-not (Test-PortAvailable ([int]$resource.port))) {
             $identityProbe = if ([string]::IsNullOrWhiteSpace([string]$resource.identityProbe)) { $null } else { Get-ProbeById $resolved ([string]$resource.identityProbe) }
             if ($null -eq $identityProbe -or -not (Invoke-Probe $identityProbe)) { Stop-Run 'CONFIG_INFRA' "occupied resource identity could not be confirmed: $resourceId" }
@@ -360,8 +487,10 @@ try {
             Add-Step "resource-$resourceId" 'resource-start' 'PASS' 'NONE' 'healthy existing instance reused; ownership not acquired' ([string]$resourceId)
             continue
         }
-        $resourceRecord=Start-OwnedProcess ([string]$resource.id) ([string]$resource.executable) @($resource.arguments) ([string]$resource.workingDirectory) $logDirectory
+        if ($residentMode -and $Command -ne 'up') { Stop-Run 'CONFIG_INFRA' "managed resource is not ready: $resourceId; use env up" }
+        $resourceRecord=Start-OwnedProcess ([string]$resource.id) ([string]$resource.executable) @($resource.arguments) ([string]$resource.workingDirectory) $logDirectory $resourceKey $providerRevision
         if ($null -eq $probe -or -not (Wait-Probe $probe $StartupTimeoutMs $resourceRecord.process)) { Stop-Run 'CONFIG_INFRA' "managed resource readiness failed or startup process exited: $resourceId; inspect its stdout/stderr" }
+        $startingResidentId = ''
         Add-Step "resource-$resourceId" 'resource-start' 'PASS' 'NONE' 'managed resource created and ready' ([string]$resourceId)
     }
 
@@ -375,38 +504,34 @@ try {
         Add-Step "target-$($target.application)-$($target.profile)" 'configuration' 'PASS' 'NONE' 'provider returned the expected application/profile identity'
     }
 
-    if (@($resolved.runner.prepare | Where-Object { $_ }).Count -gt 0) {
-        $prepareAttempted = $true
-        $prepare = @($resolved.runner.prepare)
-        $prepareExit = Invoke-OwnedCommand 'fixture-prepare' ([string]$prepare[0]) @($prepare | Select-Object -Skip 1) $testRoot $logDirectory
-        if ($resolved.PSObject.Properties.Name -contains 'fixtureSchema') {
-            $readinessPath=Join-Path $outputParent 'preparation-report.json'
-            if (-not (Test-Path -LiteralPath $readinessPath -PathType Leaf)) { Stop-Run 'TEST_HARNESS' 'prepare did not produce preparation-report.json' }
-            $readinessReport=Get-Content -LiteralPath $readinessPath -Raw -Encoding utf8 | ConvertFrom-Json
-            try { Assert-TestReadinessReport $resolved $readinessReport $env:FLOW_RUN_ID @(([string]$env:FLOW_SCENARIO_IDS).Split(',') | Where-Object { $_ }) }
-            catch { $category=if ($_.Exception.Message -match '^\[([A-Z_]+)\]') { $Matches[1] } else { 'TEST_HARNESS' }; Stop-Run $category $_.Exception.Message }
-        }
-        if ($prepareExit -ne 0) { Stop-Run $(if ($prepareExit -eq 78) { 'CONFIG_INFRA' } else { 'TEST_HARNESS' }) "fixture contract preparation failed (exit code $prepareExit)" }
-        Add-Step 'fixture-prepare' 'prepare' 'PASS' 'NONE' 'fixture contracts registered and verified before SUT startup'
-    }
-    if ($resolved.PSObject.Properties.Name -contains 'fixtureSchema') {
-        if (@($resolved.fixtureSchema).Count -gt 0 -and $null -eq $readinessReport) { Stop-Run 'TEST_HARNESS' 'Storage readiness was not checked' }
-        if ($null -eq $readinessReport) {
-            $readinessReport=[ordered]@{schemaVersion=1;mode='runtime-readiness';result='PASS';configurationFingerprint=$resolved.configurationFingerprint;executionContractHash=$resolved.executionContractHash;runId=$env:FLOW_RUN_ID;scenarioIds=@(([string]$env:FLOW_SCENARIO_IDS).Split(',') | Where-Object { $_ });checks=@()}
-        }
-        Add-Step 'runtime-readiness' 'readiness' 'PASS' 'NONE' 'Every declared storage prerequisite passed before SUT startup'
-    }
+    if ($Command -eq 'run') { Invoke-RunPreparation }
     foreach ($sut in @($resolved.suts)) {
+        if ($Command -eq 'restart' -and $sut.id -ne $ServiceId) { continue }
+        $sutId = "sut-$($sut.id)"
         $health = Get-ProbeById $resolved ([string]$sut.healthProbe)
+        $targets = @($resolved.configuration.targets | Where-Object application -eq $sut.id)
+        $sutKey = ''
+        $revision = ''
+        if ($residentMode) {
+            $revision = Get-GitHead ([string]$sut.repository)
+            if (-not $revision) { Stop-Run 'CONFIG_INFRA' "SUT checkout is unavailable: $($sut.id)" }
+            # One repository HEAD cannot identify which independently started module changed.
+            $revisionKey = if ($repositoryGroups[[string]$sut.repository].Count -eq 1) { $revision } else { '' }
+            $targetIdentity = @($targets | ForEach-Object { @($_.profile, $_.endpoint, $currentTargetHashes[[string]$_.absoluteFile]) })
+            $sutKey = Get-StringHash ((@($sut.repository, $revisionKey, $sut.startContract, (Get-FileHashLower $sut.startContract), $health, $targetIdentity, $localEnvironmentHash) | ConvertTo-Json -Depth 10 -Compress))
+            if ($Command -eq 'restart' -and -not (Remove-ResidentProcess $sutId)) {
+                Stop-Run 'CONFIG_INFRA' "could not stop the owned process: $($sut.id)"
+            }
+            if (Use-ResidentProcess $sutId $sutKey $health ($Command -in @('up','restart'))) { continue }
+        }
         $sutPort = if ([string]$health.kind -eq 'http') { ([uri]$health.url).Port } else { [int]$health.port }
         if ($sutPort -gt 0 -and -not (Test-PortAvailable $sutPort)) { Stop-Run 'CONFIG_INFRA' "SUT port is occupied; ownership cannot be acquired: $($sut.id)" }
         $sutDeadline = [DateTime]::UtcNow.AddMilliseconds((Get-BudgetTimeout $StartupTimeoutMs))
-        $sutRecord = Start-OwnedProcess ("sut-" + [string]$sut.id) 'powershell.exe' @('-NoProfile','-ExecutionPolicy','Bypass','-File',[string]$sut.startContract) ([string]$sut.repository) $logDirectory
-        $probe = Get-ProbeById $resolved ([string]$sut.healthProbe)
-        if ($null -eq $probe -or -not (Wait-Probe $probe $StartupTimeoutMs $sutRecord.process)) { Stop-Run 'CONFIG_INFRA' "SUT health probe failed or owned startup process exited: $($sut.id); inspect its stdout/stderr evidence" }
+        $sutRecord = Start-OwnedProcess $sutId 'powershell.exe' @('-NoProfile','-NonInteractive','-InputFormat','None','-ExecutionPolicy','Bypass','-File',[string]$sut.startContract) ([string]$sut.repository) $logDirectory $sutKey $revision
+        if ($null -eq $health -or -not (Wait-Probe $health $StartupTimeoutMs $sutRecord.process)) { Stop-Run 'CONFIG_INFRA' "SUT health probe failed or owned startup process exited: $($sut.id); inspect its stdout/stderr evidence" }
         Add-Step "sut-$($sut.id)-health" 'sut-start' 'PASS' 'NONE' 'SUT created and healthy' ([string]$sut.id)
 
-        foreach ($target in @($resolved.configuration.targets | Where-Object { $_.application -eq $sut.id })) {
+        foreach ($target in $targets) {
             $contractId = [string]$target.sutEvidence.patternId
             $contract = @($resolved.evidenceContracts | Where-Object { [string]$_.id -eq $contractId } | Select-Object -First 1)[0]
             $deadline = $sutDeadline
@@ -421,27 +546,31 @@ try {
             if (-not $matched) { Stop-Run 'CONFIG_INFRA' "SUT configuration-consumption evidence was not observed: $contractId" }
             Add-Step "evidence-$contractId" 'configuration-consumption' 'PASS' 'NONE' 'declared configuration-consumption evidence was observed' ([string]$sut.id)
         }
+        $startingResidentId = ''
     }
 
-    $runnerCommand = @($resolved.runner.command | ForEach-Object {
-        $token = [string]$_
-        foreach ($name in @('FLOW_TEST_FILTER','FLOW_TEST_REPORT_DIR','FLOW_TEST_EVIDENCE_DIR','FLOW_RUN_ID','FLOW_SCENARIO_IDS','FLOW_RESOLVED_MANIFEST')) {
-            $placeholder = '${' + $name + '}'
-            if ($token.Contains($placeholder)) {
-                $value = [Environment]::GetEnvironmentVariable($name)
-                if ([string]::IsNullOrWhiteSpace($value)) { Stop-Run 'TEST_HARNESS' "required runner input is empty: $name" }
-                $token = $token.Replace($placeholder, $value)
+    if ($executeSuite) {
+        if ($Command -eq 'run-ready') { Invoke-RunPreparation }
+        $runnerCommand = @($resolved.runner.command | ForEach-Object {
+            $token = [string]$_
+            foreach ($name in @('FLOW_TEST_FILTER','FLOW_TEST_REPORT_DIR','FLOW_TEST_EVIDENCE_DIR','FLOW_RUN_ID','FLOW_SCENARIO_IDS','FLOW_RESOLVED_MANIFEST')) {
+                $placeholder = '${' + $name + '}'
+                if ($token.Contains($placeholder)) {
+                    $value = [Environment]::GetEnvironmentVariable($name)
+                    if ([string]::IsNullOrWhiteSpace($value)) { Stop-Run 'TEST_HARNESS' "required runner input is empty: $name" }
+                    $token = $token.Replace($placeholder, $value)
+                }
             }
-        }
-        if ($token -match '\$\{') { Stop-Run 'TEST_HARNESS' 'runner command contains unresolved input' }
-        $token
-    })
-    $suiteExitCode = Invoke-OwnedCommand 'test-suite' ([string]$runnerCommand[0]) @($runnerCommand | Select-Object -Skip 1) ([string]$resolved.runner.workingDirectory) $logDirectory
-    if ($suiteExitCode -ne 0) { Stop-Run ([string]$resolved.runner.failureCategory) "test suite exited with code $suiteExitCode" }
-    Add-Step 'test-suite' 'suite' 'PASS' 'NONE' "test suite completed successfully (exit code $suiteExitCode)"
+            if ($token -match '\$\{') { Stop-Run 'TEST_HARNESS' 'runner command contains unresolved input' }
+            $token
+        })
+        $suiteExitCode = Invoke-OwnedCommand 'test-suite' ([string]$runnerCommand[0]) @($runnerCommand | Select-Object -Skip 1) ([string]$resolved.runner.workingDirectory) $logDirectory
+        if ($suiteExitCode -ne 0) { Stop-Run ([string]$resolved.runner.failureCategory) "test suite exited with code $suiteExitCode" }
+        Add-Step 'test-suite' 'suite' 'PASS' 'NONE' "test suite completed successfully (exit code $suiteExitCode)"
+    }
     $result = 'PASS'
     $failureCategory = 'NONE'
-    $summary = 'resolved environment lifecycle and test suite passed'
+    $summary = if ($executeSuite) { 'resolved environment and test suite passed' } else { "resident environment $Command passed" }
 } catch {
     $message = Protect-Text $_.Exception.Message
     Add-Step 'runtime-failure' 'runtime' 'BLOCKED' $failureCategory $message
@@ -449,6 +578,9 @@ try {
     $primaryFailure=[ordered]@{category=$failureCategory;summary=$message}
 } finally {
     $cleanupMode=$true
+    if ($startingResidentId -and -not (Remove-ResidentProcess $startingResidentId)) {
+        Add-Step "cleanup-$startingResidentId" 'cleanup' 'BLOCKED' 'CONFIG_INFRA' 'failed resident startup left an owned process'
+    }
     if ($prepareAttempted -and @($resolved.runner.cleanup | Where-Object { $_ }).Count -gt 0) {
         try {
             $cleanup = @($resolved.runner.cleanup)
@@ -473,7 +605,7 @@ try {
             if (-not $primaryFailure) { $failureCategory = 'CONFIG_INFRA'; $summary = 'owned process cleanup failed' }
         }
     }
-    if ($result -eq 'PASS' -or @($steps | Where-Object { $_.phase -eq 'cleanup' -and $_.result -ne 'PASS' }).Count -eq 0) {
+    if ($Command -ne 'doctor' -and ($result -eq 'PASS' -or @($steps | Where-Object { $_.phase -eq 'cleanup' -and $_.result -ne 'PASS' }).Count -eq 0)) {
         if (Test-Path -LiteralPath $runtimeStatePath -PathType Leaf) { Remove-Item -LiteralPath $runtimeStatePath -Force }
     }
     foreach ($name in @($environmentRestore.Keys)) { [Environment]::SetEnvironmentVariable($name, $environmentRestore[$name]) }
@@ -508,6 +640,12 @@ try {
         fullSuite=[string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable('FLOW_SCENARIO_IDS'))
         scenarioIds=@(([string][Environment]::GetEnvironmentVariable('FLOW_SCENARIO_IDS')).Split(',') | Where-Object { $_ })
         failureCategory=$failureCategory; summary=(Protect-Text $summary); primaryFailure=$primaryFailure; steps=@($steps)
+    }
+    if ($residentMode) {
+        $report.residentProcesses = @($residentProcesses.Values | Sort-Object { $_.id } | ForEach-Object {
+            [ordered]@{ id=$_.id; pid=$_.pid; startedAtUtc=$_.startedAtUtc; revision=$_.revision }
+        })
+        $poolLock.Dispose()
     }
     $parent = Split-Path -Parent (Get-CanonicalPath $OutputPath)
     if (-not (Test-Path -LiteralPath $parent -PathType Container)) { [void](New-Item -ItemType Directory -Path $parent -Force) }

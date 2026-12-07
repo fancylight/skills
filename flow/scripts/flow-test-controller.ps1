@@ -55,8 +55,74 @@ function Require-Ceiling($State, [string]$Required) {
     }
 }
 function Get-CanonicalPath([string]$Path) { return [IO.Path]::GetFullPath($Path).TrimEnd('\', '/') }
+function Test-SensitivePlaceholder([string]$Value) {
+    if ($null -eq $Value) { return $true }
+    $trimmed = $Value.Trim()
+    if (($trimmed.Length -ge 2) -and (($trimmed.StartsWith('"') -and $trimmed.EndsWith('"')) -or ($trimmed.StartsWith("'") -and $trimmed.EndsWith("'")))) {
+        $trimmed = $trimmed.Substring(1, $trimmed.Length - 2).Trim()
+    }
+    if ([string]::IsNullOrWhiteSpace($trimmed)) { return $true }
+    if ($trimmed -match '^\*+$') { return $true }
+    if ($trimmed -match '(?i)^(<redacted>|redacted)$') { return $true }
+    if ($trimmed -match '^\$\{[^}]+\}$') { return $true }
+    return $false
+}
+function Find-SensitiveTextViolation([string]$Value) {
+    if ([string]::IsNullOrWhiteSpace($Value)) { return $null }
+    if ($Value -match '-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----') { return 'private-key' }
+    if ($Value -match '(?i)(?:jdbc:[a-z0-9+._-]+://|(?:amqp|amqps|mongodb|mongodb\+srv|redis|rediss|postgres|postgresql|mysql)://)[^/\s:@]+:[^@\s]+@') { return 'credential-uri' }
+    if ($Value -match '(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}') { return 'bearer-token' }
+    $assignPattern = '(?i)\b(?:password|passwd|pwd|secret|client_?secret|api[_ -]?key|access[_ -]?key|private[_ -]?key|token)\s*[:=]\s*("[^"]*"|''[^'']*''|\$\{[^}]+\}(?=[\s,;}\]]|$)|[^\s,;}{]+)'
+    foreach ($m in [regex]::Matches($Value, $assignPattern)) {
+        $candidate = $m.Groups[1].Value
+        if (-not (Test-SensitivePlaceholder $candidate)) { return 'credential-assignment' }
+    }
+    return $null
+}
+function Find-SensitiveJsonViolation($Node, [string]$FieldPath = '$', [bool]$UnderSensitiveKey = $false) {
+    if ($null -eq $Node) { return $null }
+    if ($Node -is [string]) {
+        if ($UnderSensitiveKey -and -not (Test-SensitivePlaceholder $Node)) {
+            return [pscustomobject]@{ path = $FieldPath; category = 'sensitive-field' }
+        }
+        $textHit = Find-SensitiveTextViolation $Node
+        if ($textHit) { return [pscustomobject]@{ path = $FieldPath; category = $textHit } }
+        return $null
+    }
+    if ($Node -is [ValueType]) {
+        if ($UnderSensitiveKey -and -not (Test-SensitivePlaceholder ([string]$Node))) {
+            return [pscustomobject]@{ path = $FieldPath; category = 'sensitive-field' }
+        }
+        return $null
+    }
+    if ($Node -is [System.Collections.IDictionary]) {
+        foreach ($key in $Node.Keys) {
+            $kStr = [string]$key
+            $childSensitive = $UnderSensitiveKey -or ($kStr -match '(?i)^(password|passwd|pwd|secret|client_?secret|api_?key|access_?key|private_?key|connection_?string|connectionstring|token|access_?token|refresh_?token)$')
+            $hit = Find-SensitiveJsonViolation $Node[$key] "$FieldPath.$kStr" $childSensitive
+            if ($hit) { return $hit }
+        }
+        return $null
+    }
+    if ($Node -is [System.Collections.IEnumerable]) {
+        $idx = 0
+        foreach ($item in $Node) {
+            $hit = Find-SensitiveJsonViolation $item "$FieldPath[$idx]" $UnderSensitiveKey
+            if ($hit) { return $hit }
+            $idx++
+        }
+        return $null
+    }
+    foreach ($prop in $Node.PSObject.Properties) {
+        $kStr = [string]$prop.Name
+        $childSensitive = $UnderSensitiveKey -or ($kStr -match '(?i)^(password|passwd|pwd|secret|client_?secret|api_?key|access_?key|private_?key|connection_?string|connectionstring|token|access_?token|refresh_?token)$')
+        $hit = Find-SensitiveJsonViolation $prop.Value "$FieldPath.$kStr" $childSensitive
+        if ($hit) { return $hit }
+    }
+    return $null
+}
 function Test-SensitiveContent([string]$Value) {
-    return -not [string]::IsNullOrWhiteSpace($Value) -and $Value -match '(?i)(password|passwd|token|secret|api[_ -]?key|bearer\s+|connection\s*string|connectionstring)'
+    return [bool](Find-SensitiveTextViolation $Value)
 }
 function Get-GitOutput([string]$Repository, [string[]]$Arguments) {
     $output = @(& git -c core.longpaths=true -C $Repository @Arguments 2>$null)
@@ -186,13 +252,16 @@ function Write-State($State) {
 function Read-StructuredJson([string]$Path, [string]$Label) {
     $Path = Resolve-FlowEvidencePath $StatePath $Path
     if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) { Stop-Controller 'ERROR_INPUT' "$Label is required" }
-    if (Test-SensitiveContent $Path) { Stop-Controller 'ERROR_SECRET_INPUT' "$Label path contains sensitive material" }
+    $pathHit = Find-SensitiveTextViolation $Path
+    if ($pathHit) { Stop-Controller 'ERROR_SECRET_INPUT' "$Label path contains sensitive material ($pathHit)" }
     try {
         $raw = Get-Content -LiteralPath $Path -Raw -Encoding utf8
-        if (Test-SensitiveContent $raw) { Stop-Controller 'ERROR_SECRET_INPUT' "$Label contains sensitive material" }
-        return ConvertFrom-StateJson $raw
+        $parsed = ConvertFrom-StateJson $raw
     }
     catch { Stop-Controller 'ERROR_STRUCTURED_OUTPUT' "$Label is not valid JSON" }
+    $violation = Find-SensitiveJsonViolation $parsed '$' $false
+    if ($violation) { Stop-Controller 'ERROR_SECRET_INPUT' "$Label contains sensitive material at $($violation.path) ($($violation.category))" }
+    return $parsed
 }
 function Get-StringHash([string]$Value) {
     $bytes = [Text.Encoding]::UTF8.GetBytes($Value)

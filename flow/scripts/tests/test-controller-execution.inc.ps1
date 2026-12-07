@@ -116,6 +116,7 @@ Assert-Controller { & $controller execution -Action resume -StatePath $slice.sta
 $resumed=Get-Content $slice.state -Raw | ConvertFrom-Json
 if($resumed.activeRun -or $resumed.runs.Count -ne 2 -or $resumed.runs[-1].result -ne 'interrupted' -or $resumed.execution.deadlineUtc -ne $deadline){throw 'interruption lost history or reset budget'}
 $resumed.execution.deadlineUtc=[DateTime]::UtcNow.AddSeconds(90).ToString('o')
+if ($resumed.execution.PSObject.Properties['executionBudgetSeconds']) { $resumed.execution.consumedExecutionSeconds = [int]$resumed.execution.executionBudgetSeconds - 90 }
 Re-sign-State $slice.state $resumed
 Assert-Controller { & $controller execution -Action start -StatePath $slice.state } $false 'ERROR_BUDGET_EXHAUSTED' 'cleanup-reservation'
 Assert-Controller { & $controller execution -Action prepare -StatePath $slice.state } $true 'budget-exhausted' 'entry-cannot-renew-budget'

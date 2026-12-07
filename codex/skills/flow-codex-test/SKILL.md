@@ -19,6 +19,8 @@ description: 编排 Flow 正式集成测试及结果验证；根需求另按测�
 
 正式测试先读取 `../flow-codex-core/references/test-execution-cycle.md`。已接入 execution 的需求使用 `flow-test.ps1 status`，按其 prepare/advance/resume 路径推进；以下旧 next/租约步骤仅用于尚未接入的需求。允许已审核的最小切片先正式运行，其余场景保持未验证；同一对话继续，不新增用户阶段。
 
+已具备用例时，排障优先使用本地常驻池快验：`flow-test.ps1 env up -SystemTestRepo <repo> -Change <change>` 一次性拉起常驻服务，用 `flow-test.ps1 run -SystemTestRepo <repo> -Change <change> -ScenarioIds <id>` 快速复验单个失败场景；仅当业务服务构件变更时执行 `flow-test.ps1 env restart <serviceId>`，单纯修改测试夹具或本地基础数据时直接重跑 `run`。正式取证按已审核的切片或全量执行，且在同端口正式执行 `flow-test.ps1 advance` 前**必须先执行 `flow-test.ps1 env down`** 释放常驻端口，避免正式 runner 报端口占用，随后再完成 `advance` 与结果审核。
+
 初始化后，当前有效授权从 controller `authorization.maxPhase` 及 grants 读取；manifest.testAuthorization 仅为初始授权。用户追加授权按 core/references/test-controller.md 的 grant-authorization 入账，不从 next 推断、不要求重复授权、不改 manifest 来伪造授权。
 
 作为根编排 agent 执行。读取 core platform、`../flow-codex-core/references/test-controller.md` 与 `integration-test-result.md.tmpl`。

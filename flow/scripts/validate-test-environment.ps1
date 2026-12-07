@@ -230,11 +230,19 @@ try {
                 if ($parseErrors.Count -gt 0 -or 'ValidateOnly' -notin $parameters) {
                     Add-Step 'sut-artifact' 'preflight' 'BLOCKED' 'CONFIG_INFRA' 'Start contract must implement reviewed read-only -ValidateOnly artifact identity verification before using the execution cycle' ([string]$sut.id)
                 } else {
-                    $remaining=([DateTime]::Parse($state.execution.deadlineUtc).ToUniversalTime().AddSeconds(-120)-[DateTime]::UtcNow).TotalMilliseconds
-                    $checkOutput=[IO.Path]::GetTempFileName(); $checkError=[IO.Path]::GetTempFileName(); $checkProcess=$null
+                    $remainingSec = if ($state.execution.PSObject.Properties['executionBudgetSeconds']) {
+                        $consumed = if ($state.execution.PSObject.Properties['consumedExecutionSeconds']) { [int]$state.execution.consumedExecutionSeconds } else { 0 }
+                        $rem = [int]$state.execution.executionBudgetSeconds - $consumed
+                        if ($state.activeRun) { $rem -= [Math]::Max(0, [int]([DateTime]::UtcNow - [DateTime]::Parse($state.activeRun.startedAt).ToUniversalTime()).TotalSeconds) }
+                        $rem - 120
+                    } else { ([DateTime]::Parse($state.execution.deadlineUtc).ToUniversalTime().AddSeconds(-120)-[DateTime]::UtcNow).TotalSeconds }
+                    $remaining = $remainingSec * 1000
+                    $checkOutput=[IO.Path]::GetTempFileName(); $checkError=[IO.Path]::GetTempFileName(); $checkInput=[IO.Path]::GetTempFileName(); $checkProcess=$null; $savedPsModulePath=$env:PSModulePath
                     try {
                         if ($remaining -le 0) { throw 'Execution budget exhausted before artifact verification' }
-                        $checkProcess=Start-Process powershell.exe -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"'+$sut.startContract+'"'),'-ValidateOnly') -WindowStyle Hidden -PassThru -RedirectStandardOutput $checkOutput -RedirectStandardError $checkError
+                        [IO.File]::WriteAllBytes($checkInput, [byte[]]@())
+                        if ($PSVersionTable.PSVersion.Major -ge 6) { Remove-Item Env:PSModulePath -ErrorAction SilentlyContinue }
+                        $checkProcess=Start-Process powershell.exe -ArgumentList @('-NoProfile','-NonInteractive','-InputFormat','None','-ExecutionPolicy','Bypass','-File',('"'+$sut.startContract+'"'),'-ValidateOnly') -WindowStyle Hidden -PassThru -RedirectStandardInput $checkInput -RedirectStandardOutput $checkOutput -RedirectStandardError $checkError
                         $null=$checkProcess.Handle
                         if (-not $checkProcess.WaitForExit([int][Math]::Min(30000,$remaining))) { Stop-Process -Id $checkProcess.Id -Force; throw 'Read-only artifact verification timed out' }
                         $checkProcess.Refresh()
@@ -246,7 +254,10 @@ try {
                         if ($detail) { $diagnostic += "`n" + (Protect-TestRuntimeText $detail (Get-TestSensitiveValues $resolved.configuration.targets)) }
                         Add-Step 'sut-artifact' 'preflight' 'BLOCKED' 'CONFIG_INFRA' $diagnostic ([string]$sut.id)
                     }
-                    finally { Remove-Item -LiteralPath $checkOutput,$checkError -Force -ErrorAction SilentlyContinue }
+                    finally {
+                        if ($null -ne $savedPsModulePath) { $env:PSModulePath = $savedPsModulePath }
+                        Remove-Item -LiteralPath $checkOutput,$checkError,$checkInput -Force -ErrorAction SilentlyContinue
+                    }
                 }
             }
         }

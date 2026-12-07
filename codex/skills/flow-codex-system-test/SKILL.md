@@ -7,7 +7,17 @@ description: 使用 system-test manifest runner 执行 Flow change 的 API/UI/E2
 
 需求阶段与测试环境验收/用户接收按 core [lifecycle-stages.md](../flow-codex-core/references/lifecycle-stages.md)；阶段名称不改变本入口权限和正式测试门禁。 spec/测试代码或一次运行完成不代表根需求已接收，不在此自动推进 completed。
 
-声明、实现和审核存储就绪检查及恢复旧需求时，读取 [test-readiness.md](../flow-codex-core/references/test-readiness.md)，核对实际数据源、只读报告必需项和当前 worktree 受控认证能力。
+## 本地常驻环境
+
+用户授权本地执行已实现的 v2 用例时，使用同级 core 的 `assets/scripts/flow-test.ps1`。各命令传入 `-SystemTestRepo <测试工作区> -Change <需求>`，必要时传 `-OrchRoot <编排根>`。
+
+1. 先备好项目底本、配置、启动脚本和启动期必需的外部桩。用 `env up` 选用已有中间件并启动服务，`env doctor` 检查当前实例的身份与健康。
+2. 用 `run [-ScenarioIds <ID[]>]` 对就绪环境批量执行。沿用现有的用例准备、业务断言、原始报告和定向清理。记录实际首条业务断言耗时，未埋点记未知。
+3. 服务构件改变后用 `env restart <服务 ID>` 只更新该服务，再重跑。同仓多模块或有未提交改动时，按实际构件影响选择要更新的服务。需要释放本需求的常驻进程时用 `env down`。
+
+本地路径使用既有 resolved manifest 的拓扑和当前服务身份，结果为 standalone 证据。项目需接入支持常驻环境的同一版本 runner。下面的就绪认证及 controller 步骤适用于既有正式编排路径。
+
+声明、实现和审核正式存储就绪检查及恢复旧需求时，读取 [test-readiness.md](../flow-codex-core/references/test-readiness.md)，核对实际数据源、只读报告必需项和当前 worktree 受控认证能力。
 
 进入运行按 `../flow-codex-core/references/test-observation.md` 记录 execution，离开时记录下一阶段或暂停；计时异常不阻断执行。
 

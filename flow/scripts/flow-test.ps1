@@ -1,7 +1,14 @@
-﻿[CmdletBinding()]
+﻿[CmdletBinding(DefaultParameterSetName='Formal')]
 param(
-    [Parameter(Mandatory=$true,Position=0)] [ValidateSet('prepare','advance','resume','status','revise','review-design','rebind','timeline')] [string]$Command,
-    [Parameter(Mandatory=$true)] [string]$StatePath,
+    [Parameter(Mandatory=$true,Position=0)] [ValidateSet('prepare','advance','resume','status','revise','review-design','rebind','timeline','env','run')] [string]$Command,
+    [Parameter(ParameterSetName='Local',Position=1)] [ValidateSet('up','doctor','restart','down')] [string]$EnvironmentAction,
+    [Parameter(ParameterSetName='Local',Position=2)] [string]$ServiceId,
+    [Parameter(ParameterSetName='Formal',Position=1)] [string]$StatePath,
+    [Parameter(ParameterSetName='Local')] [string]$SystemTestRepo,
+    [Parameter(ParameterSetName='Local')] [string]$Change,
+    [Parameter(ParameterSetName='Local')] [string]$OrchRoot,
+    [Parameter(ParameterSetName='Local')] [string]$EnvFile,
+    [Parameter(ParameterSetName='Local')] [string]$StructuredResultPath,
     [string[]]$ScenarioIds,
     [string]$ReviewPath,
     [string]$ResultReviewPath,
@@ -12,6 +19,23 @@ param(
     [string]$Intervention, [string]$Outcome, [string]$CycleId, [string]$SessionId
 )
 $ErrorActionPreference='Stop'
+if ($Command -in @('env','run')) {
+    if (-not $SystemTestRepo -or -not $Change) { throw 'Local env and run require -SystemTestRepo and -Change.' }
+    if ($Command -eq 'env' -and -not $EnvironmentAction) { throw 'Specify env up, doctor, restart <service>, or down.' }
+    if (($EnvironmentAction -eq 'restart') -ne [bool]$ServiceId) { throw 'Specify a service ID only with env restart.' }
+    if ($Command -eq 'run' -and $EnvironmentAction) { throw 'run does not take an environment action.' }
+    if ($Command -eq 'env' -and $ScenarioIds) { throw 'Specify scenarios with run.' }
+    $runner = Join-Path $SystemTestRepo 'scripts/system-test.ps1'
+    if (-not (Test-Path -LiteralPath $runner -PathType Leaf)) { throw "Test runner is missing: $runner" }
+    $localParams = @{Change=$Change; Suite='api'; ExecutionMode='standalone'; ResidentEnvironment=$true}
+    foreach ($option in @('OrchRoot','EnvFile','StructuredResultPath','ScenarioIds','ServiceId')) {
+        if ($PSBoundParameters.ContainsKey($option)) { $localParams[$option] = $PSBoundParameters[$option] }
+    }
+    $runnerCommand = if ($Command -eq 'env') { $EnvironmentAction } else { 'run' }
+    & $runner $runnerCommand @localParams
+    exit $LASTEXITCODE
+}
+if (-not $StatePath) { throw "$Command requires -StatePath." }
 . (Join-Path $PSScriptRoot 'flow-artifact-paths.ps1')
 . (Join-Path $PSScriptRoot 'test-timeline.ps1')
 if ($Command -eq 'timeline') {
@@ -80,7 +104,14 @@ try {
         'advance' {
             if ($ResultReviewPath) { Invoke-Controller 'result' @{ReportPath=$ResultReviewPath}; break }
             $candidate=Read-ExecutionJson (Get-Content -LiteralPath $StatePath -Raw -Encoding utf8)
-            if (-not $candidate.execution -or [DateTime]::UtcNow -ge [DateTime]::Parse($candidate.execution.deadlineUtc).ToUniversalTime().AddSeconds(-120)) { throw 'Execution budget exhausted; execution is blocked; authorized revise/review-design work, result review and owned-resource recovery remain available.' }
+            $remainingBudgetSeconds = if (-not $candidate.execution) { 0 } elseif ($candidate.execution.PSObject.Properties['executionBudgetSeconds']) {
+                $consumed = if ($candidate.execution.PSObject.Properties['consumedExecutionSeconds']) { [int]$candidate.execution.consumedExecutionSeconds } else { 0 }
+                $rem = [int]$candidate.execution.executionBudgetSeconds - $consumed
+                if ($candidate.activeRun) { $rem -= [Math]::Max(0, [int]([DateTime]::UtcNow - [DateTime]::Parse($candidate.activeRun.startedAt).ToUniversalTime()).TotalSeconds) }
+                [Math]::Max(0, $rem)
+            } else { [Math]::Max(0, [int]([DateTime]::Parse($candidate.execution.deadlineUtc).ToUniversalTime() - [DateTime]::UtcNow).TotalSeconds) }
+            if (-not $candidate.execution -or $remainingBudgetSeconds -le 120) { throw 'Execution budget exhausted; execution is blocked; authorized revise/review-design work, result review and owned-resource recovery remain available.' }
+            $effectiveDeadlineUtc = if ($candidate.execution.PSObject.Properties['executionBudgetSeconds']) { [DateTime]::UtcNow.AddSeconds($remainingBudgetSeconds).ToString('o') } else { [string]$candidate.execution.deadlineUtc }
             if ($candidate.phase -in @('TEST_EXECUTED_FAIL','TEST_ENVIRONMENT_FAILED')) { throw 'Recorded failure requires resume with diagnosis and repair evidence before another attempt.' }
             $candidateRoot=Join-Path $candidate.repositories.systemTest "changes/$($candidate.changeName)"
             if ($ReviewPath) {
@@ -96,7 +127,7 @@ try {
             Assert-TestControlledCapability $candidate $StatePath $PSScriptRoot
             $dependencyResolved=Get-Content -LiteralPath (Join-Path $candidateRoot 'resolved-manifest.json') -Raw -Encoding utf8 | ConvertFrom-Json
             $dependencyDeadline=$env:FLOW_EXECUTION_DEADLINE
-            try { $env:FLOW_EXECUTION_DEADLINE=[string]$candidate.execution.deadlineUtc; Invoke-TestDependencyCheck $dependencyResolved }
+            try { $env:FLOW_EXECUTION_DEADLINE=$effectiveDeadlineUtc; Invoke-TestDependencyCheck $dependencyResolved }
             finally { $env:FLOW_EXECUTION_DEADLINE=$dependencyDeadline }
             # Also cover existing project runners: prepare before their static endpoint checks.
             $null=Invoke-Controller 'status'
@@ -110,7 +141,7 @@ try {
                     if ($candidate.authorization.maxPhase -notin @('execution','result') -or $candidate.phase -notin @('TEST_IMPLEMENTATION_VERIFIED','TEST_ENVIRONMENT_VERIFIED') -or ($candidate.execution.development -and -not $candidate.execution.development.executionRequestRef)) { throw 'Project environment preparation requires current execution authorization and verified implementation.' }
                     $previousDeadline=$env:FLOW_EXECUTION_DEADLINE
                     try {
-                        $env:FLOW_EXECUTION_DEADLINE=[string]$candidate.execution.deadlineUtc
+                        $env:FLOW_EXECUTION_DEADLINE=$effectiveDeadlineUtc
                         $preparation=Invoke-ProjectEnvironmentPrepare -Resolved $projectResolved -PolicyPath $projectPolicy -Ensure
                     } finally { $env:FLOW_EXECUTION_DEADLINE=$previousDeadline }
                     $preparationPath=Join-Path (Get-FlowArtifactPath -StatePath $StatePath -Kind inputs -Ensure) ('project-environment-'+[guid]::NewGuid().ToString('N')+'.json')

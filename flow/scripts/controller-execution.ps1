@@ -97,8 +97,22 @@ function Assert-ExecutionScope($State,[string]$Previous,[string]$Current) {
         if ($LASTEXITCODE -ne 0) { Stop-Controller 'ERROR_SCOPE' ($output -join ' ') }
     }
 }
+function Get-RemainingExecutionBudgetSeconds($State) {
+    if ($null -eq $State -or $null -eq $State.execution) { return 0 }
+    $cycle = $State.execution
+    if ($cycle.PSObject.Properties['executionBudgetSeconds']) {
+        $consumed = if ($cycle.PSObject.Properties['consumedExecutionSeconds']) { [int]$cycle.consumedExecutionSeconds } else { 0 }
+        $remaining = [int]$cycle.executionBudgetSeconds - $consumed
+        if ($State.activeRun) {
+            $liveElapsed = [Math]::Max(0, [int]([DateTime]::UtcNow - [DateTime]::Parse($State.activeRun.startedAt).ToUniversalTime()).TotalSeconds)
+            $remaining -= $liveElapsed
+        }
+        return [Math]::Max(0, $remaining)
+    }
+    return [Math]::Max(0, [int]([DateTime]::Parse($cycle.deadlineUtc).ToUniversalTime() - [DateTime]::UtcNow).TotalSeconds)
+}
 function Assert-ExecutionTime($State) {
-    if ([DateTime]::UtcNow -ge [DateTime]::Parse($State.execution.deadlineUtc).ToUniversalTime().AddSeconds(-120)) {
+    if ((Get-RemainingExecutionBudgetSeconds $State) -le 120) {
         Stop-Controller 'ERROR_BUDGET_EXHAUSTED' 'No new work: reserve the final two minutes for owned-resource cleanup. Report verified scope; only an explicit user budget grant can extend the deadline.'
     }
 }
@@ -169,12 +183,13 @@ function Get-ExecutionSummary($State) {
     $selectedComplete=(@($cycle.selected).Count -gt 0 -and @($rows | Where-Object { $_.id -in @($cycle.selected) -and $_.result -ne 'PASS' }).Count -eq 0)
     $selectionHash=(Get-StringHash (@($cycle.selected | Sort-Object) -join ',')).Substring(0,12)
     $inputRoot=Get-FlowArtifactPath -StatePath $StatePath -Kind inputs -State $State
+    $remainingSeconds = Get-RemainingExecutionBudgetSeconds $State
     [pscustomobject]@{
         development=$development; designBinding=$designCurrent
         designReviewInputPath=$(if($designCurrent){Join-Path $inputRoot "design-$($designCurrent.key)-$($designCurrent.test).json"}else{$null})
         developmentNext=$(if(-not $development){'revise-with-user-request'}elseif(-not $development.designReview -or $development.designKey -ne $designCurrent.key){'review-design'}elseif(-not $development.accepted){'implement-then-resume'}else{'candidate-accepted'})
         phase=$State.phase; deadlineUtc=$cycle.deadlineUtc
-        remainingSeconds=[Math]::Max(0,[int]([DateTime]::Parse($cycle.deadlineUtc).ToUniversalTime()-[DateTime]::UtcNow).TotalSeconds)
+        remainingSeconds=$remainingSeconds
         binding=$cycle.binding; bindingKey=$cycle.key; candidateDrift=$drift; selected=$cycle.selected; scenarios=$rows
         reviewInputPath=(Join-Path $inputRoot "review-$($cycle.key)-$selectionHash.json")
         repairInputPath=(Join-Path $inputRoot "repair-$($cycle.key).json")
@@ -183,7 +198,7 @@ function Get-ExecutionSummary($State) {
         activeRun=$State.activeRun; cleanupRequired=$cycle.cleanupRequired
         issues=@($cycle.repairs)+@($State.runs | Where-Object { $_.executionKey -and $_.result -ne 'pass' } | ForEach-Object { [pscustomobject]@{reason="Run $($_.runId): $($_.failureCategory) $($_.primaryFailure.summary)";evidence=(Get-FlowDisplayedEvidence $StatePath $_.evidence)} })
         timings=@($State.runs | Where-Object { $_.executionKey } | Select-Object runId,startedAt,at,durationSeconds,stages,firstBusinessAssertionAt)
-        invalidations=@($cycle.invalidations); next=$(if ($State.activeRun) {'recover-active-run'} elseif ($cycle.cleanupRequired) {'restore-owned-resources'} elseif ($complete) {'complete'} elseif (@($rows | Where-Object {$_.result -eq 'AWAITING_REVIEW'}).Count) {'review-results'} elseif ([DateTime]::UtcNow -ge [DateTime]::Parse($cycle.deadlineUtc).ToUniversalTime().AddSeconds(-120)) {'budget-exhausted'} elseif ($drift -or -not $cycle.binding -or $State.phase -in @('TEST_EXECUTED_FAIL','TEST_ENVIRONMENT_FAILED')) {'resume'} elseif ($selectedComplete) {'select-next-slice'} elseif (-not $cycle.review) {'review-selected-slice'} else {'advance'})
+        invalidations=@($cycle.invalidations); next=$(if ($State.activeRun) {'recover-active-run'} elseif ($cycle.cleanupRequired) {'restore-owned-resources'} elseif ($complete) {'complete'} elseif (@($rows | Where-Object {$_.result -eq 'AWAITING_REVIEW'}).Count) {'review-results'} elseif ($remainingSeconds -le 120) {'budget-exhausted'} elseif ($drift -or -not $cycle.binding -or $State.phase -in @('TEST_EXECUTED_FAIL','TEST_ENVIRONMENT_FAILED')) {'resume'} elseif ($selectedComplete) {'select-next-slice'} elseif (-not $cycle.review) {'review-selected-slice'} else {'advance'})
     }
 }
 function Rebind-TestRepositories($State,$Report) {
@@ -264,7 +279,7 @@ function Invoke-Execution($State) {
         if ($State.activeRun) { Stop-Controller 'ERROR_ACTIVE_RUN' 'Recover the existing run before preparation; do not redeliver input' }
         # Persist time before any potentially slow verification. Failed preparation
         # remains budgeted and is resumed, never initialized with a new deadline.
-        $cycle = [pscustomobject]@{ startedAt=[DateTime]::UtcNow.ToString('o'); deadlineUtc=[DateTime]::UtcNow.AddMinutes(30).ToString('o'); binding=$null; key=''; selected=@(); review=$null; cleanupRequired=$false; repairs=@(); invalidations=@(); imports=@(); resultReviews=@(); reuses=@() }
+        $cycle = [pscustomobject]@{ startedAt=[DateTime]::UtcNow.ToString('o'); deadlineUtc=[DateTime]::UtcNow.AddMinutes(30).ToString('o'); executionBudgetSeconds=1800; consumedExecutionSeconds=0; binding=$null; key=''; selected=@(); review=$null; cleanupRequired=$false; repairs=@(); invalidations=@(); imports=@(); resultReviews=@(); reuses=@() }
         $State | Add-Member -NotePropertyName execution -NotePropertyValue $cycle
         $cycle | Add-Member -NotePropertyName initialTestRevision -NotePropertyValue (Get-GitHead $State.repositories.systemTest)
         Write-State $State
@@ -298,10 +313,21 @@ function Invoke-Execution($State) {
         if(-not $cycle.development){Stop-Controller 'ERROR_DEVELOPMENT_AUTHORIZATION' 'Use revise with the actual user request first'}
         $binding=Get-DevelopmentBinding $State
         $report=Read-StructuredJson $ReportPath 'development design review'
-        if(@($binding.missing).Count -or $report.designKey -ne $binding.key -or $report.testRevision -ne $binding.test -or $report.sutRevision -ne $binding.sut -or
-           $report.result -ne 'PASS' -or $report.review -notin @('self','independent') -or -not $report.reviewer -or -not $report.summary -or
-           -not $report.counterexample -or $report.staticValidation.result -ne 'PASS' -or @($report.staticValidation.evidencePaths).Count -eq 0 -or @($report.evidencePaths).Count -eq 0){
-            Stop-Controller 'ERROR_DESIGN_REVIEW' 'Need complete design artifacts, current revisions/key, actual semantic review and static validation evidence; no environment or runtime budget required.'
+        $designErrors = @()
+        if (@($binding.missing).Count) { $designErrors += "designArtifacts(missing:$($binding.missing -join ','))" }
+        if ($report.designKey -ne $binding.key) { $designErrors += 'designKey' }
+        if ($report.testRevision -ne $binding.test) { $designErrors += 'testRevision' }
+        if ($report.sutRevision -ne $binding.sut) { $designErrors += 'sutRevision' }
+        if ($report.result -ne 'PASS') { $designErrors += 'result' }
+        if ($report.review -notin @('self','independent')) { $designErrors += 'review' }
+        if (-not $report.reviewer) { $designErrors += 'reviewer' }
+        if (-not $report.summary) { $designErrors += 'summary' }
+        if (-not $report.counterexample) { $designErrors += 'counterexample' }
+        if (@($report.evidencePaths).Count -eq 0) { $designErrors += 'evidencePaths' }
+        if (-not $report.staticValidation -or $report.staticValidation.result -ne 'PASS') { $designErrors += 'staticValidation.result' }
+        if (-not $report.staticValidation -or @($report.staticValidation.evidencePaths).Count -eq 0) { $designErrors += 'staticValidation.evidencePaths' }
+        if ($designErrors.Count -gt 0) {
+            Stop-Controller 'ERROR_DESIGN_REVIEW' ("Need complete design artifacts, current revisions/key, actual semantic review and static validation evidence; missing/invalid fields: $($designErrors -join ', ')")
         }
         foreach($path in @($report.evidencePaths)+@($report.staticValidation.evidencePaths)){$null=Save-ExecutionEvidence $path}
         $cycle.development.designKey=$binding.key;$cycle.development.designReview=Save-ExecutionEvidence $ReportPath
@@ -340,7 +366,26 @@ function Invoke-Execution($State) {
             $ownedPath=Join-Path $State.repositories.systemTest ".runtime/$($State.changeName)/v2-owned-processes.json"
             if (Test-Path -LiteralPath $ownedPath) { Stop-Controller 'ERROR_CLEANUP_REQUIRED' "Recover the owned process registry first: $ownedPath" }
             $run=$State.activeRun
-            $State.runs += [pscustomobject]@{runId=$run.runId;executionKey=$run.executionKey;scenarioIds=@($run.scenarioIds);result='interrupted';evidence=(Save-ExecutionEvidence $ReportPath);startedAt=$run.startedAt;at=[DateTime]::UtcNow.ToString('o');failureCategory='INTERRUPTED';durationSeconds=[int]([DateTime]::UtcNow-[DateTime]::Parse($run.startedAt).ToUniversalTime()).TotalSeconds}
+            $startedUtc = [DateTime]::Parse($run.startedAt).ToUniversalTime()
+            $wallElapsed = [Math]::Max(0, [int]([DateTime]::UtcNow - $startedUtc).TotalSeconds)
+            $runWindow = [Math]::Max(0, [int]([DateTime]::Parse($run.deadlineUtc).ToUniversalTime() - $startedUtc).TotalSeconds)
+            $cap = [Math]::Min($wallElapsed, $runWindow)
+            $durationEstimated = $true
+            $billedDuration = $cap
+            if ($report.PSObject.Properties['runnerFinishedAt'] -and -not [string]::IsNullOrWhiteSpace([string]$report.runnerFinishedAt)) {
+                try {
+                    $finishedUtc = [DateTime]::Parse([string]$report.runnerFinishedAt).ToUniversalTime()
+                    $billedDuration = [Math]::Min([Math]::Max(0, [int]($finishedUtc - $startedUtc).TotalSeconds), $cap)
+                    $durationEstimated = $false
+                } catch { $billedDuration = $cap; $durationEstimated = $true }
+            }
+            $alreadyBilled = @($State.runs | Where-Object { $_.runId -eq $run.runId }).Count -gt 0
+            if ($cycle.PSObject.Properties['executionBudgetSeconds'] -and -not $alreadyBilled) {
+                $cycle.consumedExecutionSeconds = [int]$cycle.consumedExecutionSeconds + $billedDuration
+            }
+            if (-not $alreadyBilled) {
+                $State.runs += [pscustomobject]@{runId=$run.runId;executionKey=$run.executionKey;scenarioIds=@($run.scenarioIds);result='interrupted';evidence=(Save-ExecutionEvidence $ReportPath);startedAt=$run.startedAt;at=[DateTime]::UtcNow.ToString('o');failureCategory='INTERRUPTED';durationSeconds=$billedDuration;durationEstimated=$durationEstimated}
+            }
             $State.activeRun=$null
             $cycle.cleanupRequired=$false
             Set-Phase $State 'TEST_EXECUTED_FAIL' 'interruption reconciled without repeating delivery'
@@ -360,17 +405,26 @@ function Invoke-Execution($State) {
                 $cycle.budgetHistory += [pscustomobject]@{startedAt=$cycle.startedAt;deadlineUtc=$cycle.deadlineUtc;requestRef=$grant.requestRef;evidence=(Save-ExecutionEvidence $ReportPath)}
                 $cycle.startedAt=[DateTime]::UtcNow.ToString('o')
                 $cycle.deadlineUtc=[DateTime]::UtcNow.AddMinutes([int]$grant.minutes).ToString('o')
+                if ($cycle.PSObject.Properties['executionBudgetSeconds']) {
+                    $cycle.executionBudgetSeconds = [int]$grant.minutes * 60
+                    $cycle.consumedExecutionSeconds = 0
+                }
                 $cycle.development.executionRequestRef=$grant.requestRef
                 # Persist before candidate validation: failed preparation also consumes time.
                 Write-State $State
             } else {
-                $cycle.deadlineUtc=[DateTime]::Parse($cycle.deadlineUtc).ToUniversalTime().AddMinutes([int]$grant.minutes).ToString('o')
+                if ($cycle.PSObject.Properties['executionBudgetSeconds']) {
+                    $cycle.executionBudgetSeconds = [int]$cycle.executionBudgetSeconds + ([int]$grant.minutes * 60)
+                    $cycle.deadlineUtc = [DateTime]::UtcNow.AddSeconds((Get-RemainingExecutionBudgetSeconds $State)).ToString('o')
+                } else {
+                    $cycle.deadlineUtc=[DateTime]::Parse($cycle.deadlineUtc).ToUniversalTime().AddMinutes([int]$grant.minutes).ToString('o')
+                }
             }
         }
-        if ([DateTime]::UtcNow -ge [DateTime]::Parse($cycle.deadlineUtc).ToUniversalTime().AddSeconds(-120)) {
+        if ((Get-RemainingExecutionBudgetSeconds $State) -le 120) {
             if ($report.cleanupRestored -eq $true) {
                 $cycle.cleanupRequired=$false
-                $cycle.repairs += [pscustomobject]@{at=[DateTime]::UtcNow.ToString('o');reason=$report.reason;evidence=$evidence;review=(Save-ExecutionEvidence $ReportPath)}
+                $cycle.repairs += [pscustomobject]@{at=[DateTime]::UtcNow.ToString('o');reason=$report.reason;evidence=$evidence;review=(Save-ExecutionEvidence $ReportPath);budgetRequestRef=$report.budgetGrant.requestRef}
                 Write-State $State; Get-ExecutionSummary $State | ConvertTo-Json -Depth 16; return
             }
             if(-not $cycle.development){Assert-ExecutionTime $State}
@@ -399,7 +453,12 @@ function Invoke-Execution($State) {
             if ($cycle.binding -and $binding.sut -ne $cycle.binding.sut -and -not $report.businessReviewPath) { Stop-Controller 'ERROR_BUSINESS_REVIEW' 'Business revision changed: return to business repair/review in this conversation' }
             if ($report.businessReviewPath) {
                 $businessReview=Read-StructuredJson $report.businessReviewPath 'business repair review'
-                if ($businessReview.result -ne 'PASS' -or $businessReview.sutRevision -ne $binding.sut -or $businessReview.review -notin @('self','independent') -or @($businessReview.evidencePaths).Count -eq 0) { Stop-Controller 'ERROR_BUSINESS_REVIEW' 'Business review must attest the actual repaired revision with evidence' }
+                $bizErrors = @()
+                if ($businessReview.result -ne 'PASS') { $bizErrors += 'result' }
+                if ($businessReview.sutRevision -ne $binding.sut) { $bizErrors += 'sutRevision' }
+                if ($businessReview.review -notin @('self','independent')) { $bizErrors += 'review' }
+                if (@($businessReview.evidencePaths).Count -eq 0) { $bizErrors += 'evidencePaths' }
+                if ($bizErrors.Count -gt 0) { Stop-Controller 'ERROR_BUSINESS_REVIEW' ("Business review must attest the actual repaired revision with evidence; missing/invalid fields: $($bizErrors -join ', ')") }
                 foreach ($path in @($businessReview.evidencePaths)) { $null=Save-ExecutionEvidence $path }
                 $null = Save-ExecutionEvidence $report.businessReviewPath
             }
@@ -450,14 +509,40 @@ function Invoke-Execution($State) {
         Assert-ExecutionCurrent $State
         Assert-ExecutionTime $State
         if ($State.phase -notin @('TEST_IMPLEMENTED','TEST_IMPLEMENTATION_VERIFIED')) { Stop-Controller 'ERROR_REPAIR_REQUIRED' 'Use resume with diagnosis and repair evidence before reviewing another attempt' }
-        if ($report.bindingKey -ne $cycle.key -or $report.review -notin @('self','independent') -or $report.result -ne 'PASS' -or -not $report.reviewer) { Stop-Controller 'ERROR_SLICE_REVIEW' 'A reviewer must provide PASS for this exact binding; structure validation is not semantic review' }
-        if ((@($report.scenarioIds | Sort-Object) -join ',') -ne (@($cycle.selected | Sort-Object) -join ',')) { Stop-Controller 'ERROR_SLICE_SCOPE' 'Review selection must exactly match prepared selection' }
+        $rawIds = @($report.scenarioIds | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_ })
+        $expectedIds = @($cycle.selected | Sort-Object -Unique)
+        $dupIds = @($rawIds | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name } | Sort-Object)
+        $uniqueRawIds = @($rawIds | Sort-Object -Unique)
+        $missingIds = @($expectedIds | Where-Object { $_ -notin $uniqueRawIds })
+        $extraIds = @($uniqueRawIds | Where-Object { $_ -notin $expectedIds })
+        if ($dupIds.Count -gt 0 -or $missingIds.Count -gt 0 -or $extraIds.Count -gt 0) {
+            $scopeParts = @()
+            if ($missingIds.Count -gt 0) { $scopeParts += "missing=[$($missingIds -join ',')]" }
+            if ($extraIds.Count -gt 0) { $scopeParts += "extra=[$($extraIds -join ',')]" }
+            if ($dupIds.Count -gt 0) { $scopeParts += "duplicate=[$($dupIds -join ',')]" }
+            Stop-Controller 'ERROR_SLICE_SCOPE' ("Review selection must exactly match prepared selection (scenarioIds): $($scopeParts -join '; ')")
+        }
+        $sliceErrors = @()
+        if ($report.bindingKey -ne $cycle.key) { $sliceErrors += 'bindingKey' }
+        if ($report.review -notin @('self','independent')) { $sliceErrors += 'review' }
+        if ($report.result -ne 'PASS') { $sliceErrors += 'result' }
+        if (-not $report.reviewer) { $sliceErrors += 'reviewer' }
         foreach ($gate in @('design','implementation','environment')) {
             $item = $report.$gate
-            if ($item.result -ne 'PASS' -or -not $item.summary -or @($item.evidencePaths).Count -eq 0) { Stop-Controller 'ERROR_SLICE_REVIEW' "Missing actual $gate review and evidence" }
-            foreach ($path in @($item.evidencePaths)) { $null=Save-ExecutionEvidence $path }
+            if (-not $item) { $sliceErrors += $gate; continue }
+            if ($item.result -ne 'PASS') { $sliceErrors += "$gate.result" }
+            if (-not $item.summary) { $sliceErrors += "$gate.summary" }
+            if (@($item.evidencePaths).Count -eq 0) { $sliceErrors += "$gate.evidencePaths" }
         }
-        if (-not $report.counterexample -or -not $report.waitCondition -or [int]$report.estimatedSeconds -le 0) { Stop-Controller 'ERROR_SLICE_REVIEW' 'Explain discriminating counterexample, correlated completion condition, and measured/estimated execution cost' }
+        if (-not $report.counterexample) { $sliceErrors += 'counterexample' }
+        if (-not $report.waitCondition) { $sliceErrors += 'waitCondition' }
+        if ([int]$report.estimatedSeconds -le 0) { $sliceErrors += 'estimatedSeconds' }
+        if ($sliceErrors.Count -gt 0) {
+            Stop-Controller 'ERROR_SLICE_REVIEW' ("Slice review validation failed; missing/invalid fields: $($sliceErrors -join ', ')")
+        }
+        foreach ($gate in @('design','implementation','environment')) {
+            foreach ($path in @($report.$gate.evidencePaths)) { $null=Save-ExecutionEvidence $path }
+        }
         $cycle.review=Save-ExecutionEvidence $ReportPath
         Set-Phase $State 'TEST_IMPLEMENTATION_VERIFIED' 'reviewed selected slice only; machine environment check follows'
         Write-State $State; Write-Output '[FLOW_CONTROLLER] PASS selected slice reviewed'; return
@@ -489,9 +574,17 @@ function Invoke-Execution($State) {
         $selectionKey=(@($cycle.selected | Sort-Object) -join ',')
         if (@($State.runs | Where-Object { $_.executionKey -eq $cycle.key -and (@($_.scenarioIds | Sort-Object) -join ',') -eq $selectionKey }).Count -and -not $cycle.retryPermit) { Stop-Controller 'ERROR_REPEAT_WITHOUT_CHANGE' 'Same candidate and selection already ran. Diagnose and provide an actual reviewed repair; increasing timeout/restarting is not a repair.' }
         $review = Read-StructuredJson $cycle.review.archive 'archived review'
-        if ([int]$review.estimatedSeconds -gt ([DateTime]::Parse($cycle.deadlineUtc).ToUniversalTime().AddSeconds(-120)-[DateTime]::UtcNow).TotalSeconds) { Stop-Controller 'ERROR_BUDGET_ESTIMATE' 'Selected work cannot fit remaining budget; reduce selection with reviewed scope' }
+        $remainingBudget = Get-RemainingExecutionBudgetSeconds $State
+        if ([int]$review.estimatedSeconds -gt ($remainingBudget - 120)) { Stop-Controller 'ERROR_BUDGET_ESTIMATE' 'Selected work cannot fit remaining budget; reduce selection with reviewed scope' }
         $runId=[guid]::NewGuid().ToString('N')
-        $State.activeRun=[pscustomobject]@{runId=$runId; executionKey=$cycle.key; scenarioIds=@($cycle.selected); review=$cycle.review; startedAt=[DateTime]::UtcNow.ToString('o'); deadlineUtc=$cycle.deadlineUtc; evidence=(Join-Path (Get-FlowArtifactPath -StatePath $StatePath -Kind runs -State $State -Ensure) "$runId/runner-result.json")}
+        $runDeadline = $cycle.deadlineUtc
+        if ($cycle.PSObject.Properties['executionBudgetSeconds']) {
+            $cycleDeadlineUtc = [DateTime]::Parse($cycle.deadlineUtc).ToUniversalTime()
+            if ($cycleDeadlineUtc -lt [DateTime]::UtcNow.AddSeconds($remainingBudget - 30)) {
+                $runDeadline = [DateTime]::UtcNow.AddSeconds($remainingBudget).ToString('o')
+            }
+        }
+        $State.activeRun=[pscustomobject]@{runId=$runId; executionKey=$cycle.key; scenarioIds=@($cycle.selected); review=$cycle.review; startedAt=[DateTime]::UtcNow.ToString('o'); deadlineUtc=$runDeadline; estimatedSeconds=[int]$review.estimatedSeconds; evidence=(Join-Path (Get-FlowArtifactPath -StatePath $StatePath -Kind runs -State $State -Ensure) "$runId/runner-result.json")}
         if ($cycle.PSObject.Properties['retryPermit']) { $cycle.retryPermit=$null }
         Set-Phase $State 'TEST_EXECUTING' 'selected run registered before any input'
         Write-State $State; $State.activeRun | ConvertTo-Json -Depth 8; return
@@ -519,7 +612,29 @@ function Invoke-Execution($State) {
             }
         }
         $passed=($report.status -eq 'PASS'  -and -not $cycle.cleanupRequired -and [int]$report.counts.failed -eq 0 -and [int]$report.counts.skipped -eq 0 -and [int]$report.counts.passed -gt 0)
-        $State.runs += [pscustomobject]@{ runId=$run.runId; executionKey=$run.executionKey; scenarioIds=@($run.scenarioIds); review=$run.review; result=$(if ($passed) {'pass'} else {'fail'}); evidence=$saved; startedAt=$run.startedAt; firstBusinessAssertionAt=$firstAssertion; at=[DateTime]::UtcNow.ToString('o'); durationSeconds=[int]([DateTime]::UtcNow-[DateTime]::Parse($run.startedAt).ToUniversalTime()).TotalSeconds; stages=$stages; primaryFailure=$report.primaryFailure; failureCategory=$report.classification; cleanupRequired=$cycle.cleanupRequired }
+        $startedUtc = [DateTime]::Parse($run.startedAt).ToUniversalTime()
+        $wallElapsed = [Math]::Max(0, [int]([DateTime]::UtcNow - $startedUtc).TotalSeconds)
+        $runWindow = [Math]::Max(0, [int]([DateTime]::Parse($run.deadlineUtc).ToUniversalTime() - $startedUtc).TotalSeconds)
+        $cap = [Math]::Min($wallElapsed, $runWindow)
+        $durationEstimated = $true
+        $billedDuration = $cap
+        if ($report.PSObject.Properties['elapsedSeconds'] -and $null -ne $report.elapsedSeconds -and [int]$report.elapsedSeconds -ge 0) {
+            $billedDuration = [Math]::Min([int]$report.elapsedSeconds, $cap)
+            $durationEstimated = $false
+        } elseif ($report.PSObject.Properties['finishedAt'] -and -not [string]::IsNullOrWhiteSpace([string]$report.finishedAt)) {
+            try {
+                $finishedUtc = [DateTime]::Parse([string]$report.finishedAt).ToUniversalTime()
+                $billedDuration = [Math]::Min([Math]::Max(0, [int]($finishedUtc - $startedUtc).TotalSeconds), $cap)
+                $durationEstimated = $false
+            } catch { $billedDuration = $cap; $durationEstimated = $true }
+        }
+        $alreadyBilled = @($State.runs | Where-Object { $_.runId -eq $run.runId }).Count -gt 0
+        if ($cycle.PSObject.Properties['executionBudgetSeconds'] -and -not $alreadyBilled) {
+            $cycle.consumedExecutionSeconds = [int]$cycle.consumedExecutionSeconds + $billedDuration
+        }
+        if (-not $alreadyBilled) {
+            $State.runs += [pscustomobject]@{ runId=$run.runId; executionKey=$run.executionKey; scenarioIds=@($run.scenarioIds); review=$run.review; result=$(if ($passed) {'pass'} else {'fail'}); evidence=$saved; startedAt=$run.startedAt; firstBusinessAssertionAt=$firstAssertion; at=[DateTime]::UtcNow.ToString('o'); durationSeconds=$billedDuration; durationEstimated=$durationEstimated; stages=$stages; primaryFailure=$report.primaryFailure; failureCategory=$report.classification; cleanupRequired=$cycle.cleanupRequired }
+        }
         $State.activeRun=$null
         Set-Phase $State $(if ($passed) {'TEST_EXECUTED_PASS'} else {'TEST_EXECUTED_FAIL'}) 'selected run reconciled; result semantic review still required'
         Write-State $State; Get-ExecutionSummary $State | ConvertTo-Json -Depth 16; return

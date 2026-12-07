@@ -155,7 +155,7 @@ function Test-ControlledCertificationIsolation($State,[string]$StatePath) {
 
 function Get-TestControlledRunnerVersion {
     if (-not $script:FlowControlledRunnerVersion) {
-        $version=@(& powershell.exe -NoProfile -Command '$PSVersionTable.PSVersion.ToString()')
+        $version=@(& powershell.exe -NoProfile -NonInteractive -InputFormat None -Command '$PSVersionTable.PSVersion.ToString()')
         if ($LASTEXITCODE -ne 0 -or $version.Count -ne 1) { throw 'HARNESS_UPGRADE_REQUIRED: runner runtime is unavailable' }
         $script:FlowControlledRunnerVersion=([string]$version[0]).Trim()
     }

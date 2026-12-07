@@ -10,7 +10,9 @@
 
 ## 正式切片与恢复入口
 
-Codex 的 v2 需求使用 `assets/scripts/flow-test.ps1 prepare / advance / resume / status`，仍读写本文件所述唯一 state。详细审核输入、选择范围、30分钟总预算和恢复契约见安装后的 `references/test-execution-cycle.md`。新增用户授权开发使用 revise / review-design，不受旧执行预算阻断；developmentNext 与执行 next 分别展示。接纳运行候选仍走 resume，只有明确的新运行授权才能开始新预算轮次并追加 budgetHistory。`execution` 为现有 controller 的附加字段，不是第二套状态机；runs/history 继续保留。
+Codex 的 v2 需求使用 `assets/scripts/flow-test.ps1 prepare / advance / resume / status`，仍读写本文件所述唯一 state。详细审核输入、选择范围、执行预算（新格式按 `executionBudgetSeconds`/`consumedExecutionSeconds` 仅扣实际执行耗时，诊断/审核/重打包不扣预算，旧格式兼容原墙钟 `deadlineUtc`）和恢复契约见安装后的 `references/test-execution-cycle.md`。新增用户授权开发使用 revise / review-design，不受旧执行预算阻断；developmentNext 与执行 next 分别展示。接纳运行候选仍走 resume，只有明确的新运行授权才能开始新预算轮次并追加 budgetHistory。`execution` 为现有 controller 的附加字段，不是第二套状态机；runs/history 继续保留。
+
+已具备用例时，排障优先使用 `flow-test.ps1 env up` / `run -ScenarioIds <id>` / `env restart <serviceId>`（仅业务构件变更时重启单服务，改夹具直接重跑）；在同端口正式执行 `flow-test.ps1 advance`（切片或全量取证）前必须先执行 `flow-test.ps1 env down` 释放常驻端口，执行后再完成结果审核。
 
 已接入需求的旧写命令返回新入口，旧 `next` 返回新动作。普通失败由当前对话按授权修复并 resume，不能把下列旧 BLOCKED 动作解释为必须重新取得同一授权。新切片必须经过实际 design/implementation/environment 审核，结果仍须语义审核；局部结果不能完成全量。未接入的旧需求继续兼容下述命令。
 

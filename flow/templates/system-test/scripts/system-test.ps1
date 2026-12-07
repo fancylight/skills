@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
   [Parameter(Position=0, Mandatory=$true)]
-  [ValidateSet('doctor','up','run','down','cleanup')]
+  [ValidateSet('doctor','up','run','down','cleanup','restart')]
   [string]$Command,
   [Parameter(Mandatory=$true)]
   [string]$Change,
@@ -21,10 +21,19 @@ param(
   [int]$SuiteTimeoutMs = 600000,
   [string[]]$ScenarioIds,
   [string]$ManagedJavaHome = '',
-  [switch]$HarnessSelfTest
+  [switch]$HarnessSelfTest,
+  [switch]$ResidentEnvironment,
+  [string]$ServiceId
 )
 
 $ErrorActionPreference = 'Stop'
+$invocationStarted = [datetime]::UtcNow
+$explicitEnvFile = $PSBoundParameters.ContainsKey('EnvFile')
+if ($ResidentEnvironment) {
+  if ($ExecutionMode -ne 'standalone' -or $HarnessSelfTest -or $Command -eq 'cleanup') { throw 'Use the resident environment with standalone up, doctor, restart, down or run.' }
+  if ($Change -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$' -or $Change.EndsWith('.')) { throw 'Invalid change directory name.' }
+}
+if (($Command -eq 'restart') -ne [bool]$ServiceId -or ($Command -eq 'restart' -and -not $ResidentEnvironment)) { throw 'Specify -ServiceId with resident restart only.' }
 . (Join-Path $PSScriptRoot 'test-runtime-contract.ps1')
 $hasScenarioSelection = $PSBoundParameters.ContainsKey('ScenarioIds')
 if ($hasScenarioSelection -and @($ScenarioIds).Count -eq 0) { throw '[TEST_HARNESS] scenario selection requires a nonempty selection' }
@@ -97,12 +106,52 @@ if ($HarnessSelfTest) {
   throw '[TEST_HARNESS] adapter injection is allowed only in explicit harness self-test mode'
 }
 
+function Quote-ProcessArgument([string]$Value) {
+  if ($null -eq $Value -or $Value.Length -eq 0) { return '""' }
+  if ($Value -notmatch '[\s"]') { return $Value }
+  return '"' + ($Value -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"'
+}
+
+function Invoke-NonInteractivePowerShell([string[]]$Arguments, [switch]$CaptureOutput) {
+  $allArgs = @('-NoProfile', '-NonInteractive', '-InputFormat', 'None', '-ExecutionPolicy', 'Bypass') + @($Arguments)
+  $argLine = (@($allArgs | ForEach-Object { Quote-ProcessArgument ([string]$_) }) -join ' ')
+  $stdinFile = [IO.Path]::GetTempFileName()
+  $stdoutFile = [IO.Path]::GetTempFileName()
+  $stderrFile = [IO.Path]::GetTempFileName()
+  $savedPsModulePath = $env:PSModulePath
+  try {
+    [IO.File]::WriteAllBytes($stdinFile, [byte[]]@())
+    # Clear PowerShell 7 PSModulePath so Windows PowerShell 5.1 resolves built-in modules (e.g. Get-FileHash).
+    if ($PSVersionTable.PSVersion.Major -ge 6) { Remove-Item Env:PSModulePath -ErrorAction SilentlyContinue }
+    $proc = Start-Process -FilePath 'powershell.exe' -ArgumentList $argLine -WindowStyle Hidden -PassThru -RedirectStandardInput $stdinFile -RedirectStandardOutput $stdoutFile -RedirectStandardError $stderrFile
+    $null = $proc.Handle
+    $proc.WaitForExit()
+    $proc.Refresh()
+    $exitCode = $proc.ExitCode
+    $lines = @()
+    foreach ($f in @($stdoutFile, $stderrFile)) {
+      if (Test-Path -LiteralPath $f -PathType Leaf) {
+        $text = Get-Content -LiteralPath $f -Raw -ErrorAction SilentlyContinue
+        if ($text) { $lines += @($text -split "\r?\n" | Where-Object { $_ -ne '' }) }
+      }
+    }
+  } finally {
+    if ($null -ne $savedPsModulePath) { $env:PSModulePath = $savedPsModulePath }
+    Remove-Item -LiteralPath $stdinFile, $stdoutFile, $stderrFile -Force -ErrorAction SilentlyContinue
+  }
+  if (-not $CaptureOutput) {
+    foreach ($line in $lines) { Write-Host $line }
+  }
+  return [pscustomobject]@{ exitCode = $exitCode; output = $lines }
+}
+
 function Invoke-HarnessAdapter([string]$Operation, $Payload = $null) {
   if ([string]::IsNullOrWhiteSpace($HarnessAdapterPath)) { return $null }
   $payloadJson = if ($null -eq $Payload) { '{}' } else { $Payload | ConvertTo-Json -Depth 8 -Compress }
   $payloadBase64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($payloadJson))
-  $output = @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $HarnessAdapterPath -Operation $Operation -Scenario $HarnessSelfTestScenario -TestRoot $TestRoot -Change $Change -RuntimeDir $RuntimeDir -PayloadBase64 $payloadBase64 2>&1)
-  $exitCode = $LASTEXITCODE
+  $res = Invoke-NonInteractivePowerShell -Arguments @('-File', $HarnessAdapterPath, '-Operation', $Operation, '-Scenario', $HarnessSelfTestScenario, '-TestRoot', $TestRoot, '-Change', $Change, '-RuntimeDir', $RuntimeDir, '-PayloadBase64', $payloadBase64) -CaptureOutput
+  $output = $res.output
+  $exitCode = $res.exitCode
   if ($exitCode -ne 0) {
     $message = ($output | ForEach-Object { [string]$_ } | Where-Object { $_ } | Select-Object -Last 1)
     if ([string]::IsNullOrWhiteSpace($message)) { $message = "[TEST_HARNESS] adapter operation failed: $Operation" }
@@ -541,11 +590,11 @@ function Write-Summary([string]$Status, [string[]]$Suites, [hashtable]$Counts, [
 "@ | Set-Content -Encoding UTF8 $summary
   $collector = Join-Path $PSScriptRoot 'collect-failure-evidence.ps1'
   if (-not (Test-Path -LiteralPath $collector)) { throw "Failure evidence collector missing: $collector" }
-  $collectorArguments = @('-NoProfile','-ExecutionPolicy','Bypass','-File',$collector,'-TestRoot',$TestRoot,'-Change',$Change,'-Status',$Status,'-Suites') + @($Suites)
+  $collectorArguments = @('-File',$collector,'-TestRoot',$TestRoot,'-Change',$Change,'-Status',$Status,'-Suites') + @($Suites)
   if (-not [string]::IsNullOrEmpty($Message)) { $collectorArguments += '-Message', $Message }
-  $collectorArguments += '-Passed', $Counts.passed, '-Failed', $Counts.failed, '-Skipped', $Counts.skipped
-  & powershell.exe @collectorArguments
-  if ($LASTEXITCODE -ne 0) { throw 'Failure evidence collection failed.' }
+  $collectorArguments += '-Passed', [string]$Counts.passed, '-Failed', [string]$Counts.failed, '-Skipped', [string]$Counts.skipped
+  $collectorRes = Invoke-NonInteractivePowerShell -Arguments $collectorArguments
+  if ($collectorRes.exitCode -ne 0) { throw 'Failure evidence collection failed.' }
   Write-Host "[SYSTEM_TEST_RESULT] $Status"
   Write-Host "change_name: $Change"
   Write-Host "execution_mode: $ExecutionMode"
@@ -605,6 +654,13 @@ function Invoke-V2Command($Manifest) {
     $selection = Get-TestScenarioSelection (Join-Path $TestRoot "changes\$Change") ([string]$Manifest.testCasesContract.path) $ScenarioIds
   }
   if ($HarnessSelfTest) { throw '[TEST_HARNESS] v2 manifest is not valid for the legacy harness self-test adapter' }
+  $runtimeRunner = Join-Path $PSScriptRoot 'run-resolved-environment.ps1'
+  if (-not (Test-Path -LiteralPath $runtimeRunner -PathType Leaf)) { throw '[TEST_HARNESS] v2 lifecycle runner is missing' }
+  $residentArgs = @()
+  if ($ResidentEnvironment) {
+    $poolPath = Join-Path $RuntimeDir 'resident-environment'
+    $residentArgs = @('-PoolPath', $poolPath, '-OrchRoot', $OrchRoot)
+  }
   $resolvedPath = Join-Path $TestRoot "changes\$Change\resolved-manifest.json"
   if (-not (Test-Path -LiteralPath $resolvedPath -PathType Leaf)) { throw '[TEST_HARNESS] v2 resolved manifest is missing' }
   try { $resolved = Get-Content -LiteralPath $resolvedPath -Raw -Encoding utf8 | ConvertFrom-Json }
@@ -617,21 +673,26 @@ function Invoke-V2Command($Manifest) {
     throw '[TEST_HARNESS] orchestrated v2 run requires the controller configuration fingerprint'
   }
   if ($expectedFingerprint -ne [string]$resolved.configurationFingerprint) { throw '[TEST_HARNESS] v2 configuration fingerprint differs from the authorized run' }
-  if ([IO.Path]::GetFullPath((Join-Path $TestRoot $EnvFile)) -ne [IO.Path]::GetFullPath((Join-Path $TestRoot ([string]$resolved.configuration.environmentFile)))) {
+  if ((-not $ResidentEnvironment -or $explicitEnvFile) -and
+      [IO.Path]::GetFullPath((Join-Path $TestRoot $EnvFile)) -ne [IO.Path]::GetFullPath((Join-Path $TestRoot ([string]$resolved.configuration.environmentFile)))) {
     throw '[TEST_CONFIGURATION] BLOCKED; requested environment file differs from resolved manifest'
   }
 
-  $runtimeRunner = Join-Path $PSScriptRoot 'run-resolved-environment.ps1'
-  if (-not (Test-Path -LiteralPath $runtimeRunner -PathType Leaf)) { throw '[TEST_HARNESS] v2 lifecycle runner is missing' }
+  if ($ResidentEnvironment -and $Command -ne 'run') {
+    if ($ServiceId) { $residentArgs += @('-ServiceId', $ServiceId) }
+    $resEnv = Invoke-NonInteractivePowerShell -Arguments (@('-File', $runtimeRunner, '-Command', $Command, '-ResolvedManifestPath', $resolvedPath, '-ExpectedFingerprint', $expectedFingerprint, '-OutputPath', (Join-Path $poolPath "$Command.json")) + @($residentArgs))
+    if ($resEnv.exitCode -ne 0) { throw "[CONFIG_INFRA] resident environment $Command failed" }
+    return
+  }
   $runId = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,8)
   $evidenceCurrent = Join-Path $TestRoot "changes\$Change\evidence\runs\$runId"
   [void](New-Item -ItemType Directory -Path $evidenceCurrent -Force)
   $runtimeResult = Join-Path $evidenceCurrent 'runtime-result.json'
-  $runtimeState = Join-Path $RuntimeDir 'v2-owned-processes.json'
+  $runtimeState = if ($ResidentEnvironment) { Join-Path $poolPath 'run-owned.json' } else { Join-Path $RuntimeDir 'v2-owned-processes.json' }
 
   if ($Command -in @('down','cleanup')) {
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $runtimeRunner -Command cleanup -OutputPath $runtimeResult -StatePath $runtimeState
-    if ($LASTEXITCODE -ne 0) { throw '[CONFIG_INFRA] v2 cleanup could not stop all owned processes' }
+    $resClean = Invoke-NonInteractivePowerShell -Arguments @('-File', $runtimeRunner, '-Command', 'cleanup', '-OutputPath', $runtimeResult, '-StatePath', $runtimeState)
+    if ($resClean.exitCode -ne 0) { throw '[CONFIG_INFRA] v2 cleanup could not stop all owned processes' }
     Write-Host '[SYSTEM_TEST_CLEANUP] PASS'
     return
   }
@@ -643,7 +704,7 @@ function Invoke-V2Command($Manifest) {
     return
   }
 
-  Assert-HarnessCertification
+  if (-not $ResidentEnvironment) { Assert-HarnessCertification }
   if ($null -eq $selection -and $Manifest.testCasesContract.path) {
     $selection = Get-TestFullSelection (Join-Path $TestRoot "changes\$Change") ([string]$Manifest.testCasesContract.path)
   }
@@ -660,12 +721,19 @@ function Invoke-V2Command($Manifest) {
   $savedEnvironment = @{}
   try {
     foreach ($key in $runEnvironment.Keys) { $savedEnvironment[$key] = [Environment]::GetEnvironmentVariable($key); [Environment]::SetEnvironmentVariable($key, $runEnvironment[$key]) }
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $runtimeRunner -Command run -ResolvedManifestPath $resolvedPath -ExpectedFingerprint $expectedFingerprint -OutputPath $runtimeResult -StatePath $runtimeState -SuiteTimeoutMs $SuiteTimeoutMs
-    $runtimeExit = $LASTEXITCODE
+    $runtimeCommand = if ($ResidentEnvironment) { 'run-ready' } else { 'run' }
+    $resRun = Invoke-NonInteractivePowerShell -Arguments (@('-File', $runtimeRunner, '-Command', $runtimeCommand, '-ResolvedManifestPath', $resolvedPath, '-ExpectedFingerprint', $expectedFingerprint, '-OutputPath', $runtimeResult, '-StatePath', $runtimeState, '-SuiteTimeoutMs', [string]$SuiteTimeoutMs) + @($residentArgs))
+    $runtimeExit = $resRun.exitCode
   } finally { foreach ($key in $savedEnvironment.Keys) { [Environment]::SetEnvironmentVariable($key, $savedEnvironment[$key]) } }
   if (-not (Test-Path -LiteralPath $runtimeResult -PathType Leaf)) { throw '[TEST_HARNESS] v2 lifecycle runner did not produce a structured result' }
   try { $runtimeReport = Get-Content -LiteralPath $runtimeResult -Raw -Encoding utf8 | ConvertFrom-Json }
   catch { throw '[TEST_HARNESS] v2 lifecycle result is invalid' }
+  $firstAssertion = $null
+  $secondsToFirstAssertion = $null
+  if ($ResidentEnvironment -and @($runtimeReport.businessMetrics | Where-Object kind -eq 'assertion').Count) {
+    $firstAssertion = @($runtimeReport.businessMetrics | Where-Object kind -eq 'assertion' | ForEach-Object { [datetimeoffset]$_.at } | Sort-Object)[0]
+    $secondsToFirstAssertion = [Math]::Round(($firstAssertion.UtcDateTime - $invocationStarted).TotalSeconds, 3)
+  }
   $status = if ($runtimeExit -eq 0 -and [string]$runtimeReport.result -eq 'PASS') { 'PASS' } elseif ([string]$runtimeReport.failureCategory -eq 'CONFIG_INFRA') { 'BLOCKED' } else { 'FAIL' }
   $passed = if ($status -eq 'PASS') { 1 } else { 0 }
   $failed = if ($status -eq 'PASS') { 0 } else { 1 }
@@ -713,14 +781,21 @@ function Invoke-V2Command($Manifest) {
   if (-not [string]::IsNullOrWhiteSpace($StructuredResultPath)) {
     $structuredParent = Split-Path -Parent ([IO.Path]::GetFullPath($StructuredResultPath))
     if (-not (Test-Path -LiteralPath $structuredParent -PathType Container)) { [void](New-Item -ItemType Directory -Path $structuredParent -Force) }
+    $cleanupCommand = if ($ResidentEnvironment) { ".\scripts\system-test.ps1 down -ResidentEnvironment -Change $Change" } else { ".\scripts\system-test.ps1 cleanup -Change $Change" }
+    $finishedUtc = [DateTime]::UtcNow
     $structured = [ordered]@{
       schemaVersion=1; status=$status; exitCode=$(if ($status -eq 'PASS') { 0 } else { 1 }); phase=$(if ($status -eq 'PASS') { 'RUNNER_COMPLETED' } else { 'RUNNER_FAILED' })
       runId=$runId; flowRunId=$env:FLOW_EXECUTION_RUN; executionKey=$env:FLOW_EXECUTION_KEY
+      finishedAt=$finishedUtc.ToString('o'); elapsedSeconds=[Math]::Max(0, [int]($finishedUtc - $invocationStarted).TotalSeconds)
       primaryFailure=$runtimeReport.primaryFailure
       classification=[string]$runtimeReport.failureCategory; rawEvidencePath=$indexPath; configurationFingerprint=$expectedFingerprint
       fullSuite=(-not $hasScenarioSelection); scenarioIds=@($selection.scenarioIds); flow_completed=$false
-      cleanup=[ordered]@{ attempted=$true; succeeded=(-not (Test-Path -LiteralPath $runtimeState) -and @($runtimeReport.steps | Where-Object { $_.phase -eq 'cleanup' -and $_.result -ne 'PASS' }).Count -eq 0); retainedState=(Test-Path -LiteralPath $runtimeState); command=".\scripts\system-test.ps1 cleanup -Change $Change" }
+      cleanup=[ordered]@{ attempted=$true; succeeded=(-not (Test-Path -LiteralPath $runtimeState) -and @($runtimeReport.steps | Where-Object { $_.phase -eq 'cleanup' -and $_.result -ne 'PASS' }).Count -eq 0); retainedState=(Test-Path -LiteralPath $runtimeState); command=$cleanupCommand }
       counts=[ordered]@{ passed=$passed; failed=$failed; skipped=$skipped; expectedMethodCount=$(if ($selection) { $selection.expectedMethodCount } else { $null }); observedTests=($passed + $failed + $skipped); reportAvailability=$reportAvailability; raw=$runtimeResult }
+    }
+    if ($ResidentEnvironment) {
+      $structured.firstBusinessAssertionAt = if ($firstAssertion) { $firstAssertion.ToString('o') } else { $null }
+      $structured.secondsToFirstBusinessAssertion = $secondsToFirstAssertion
     }
     [IO.File]::WriteAllText([IO.Path]::GetFullPath($StructuredResultPath), ($structured | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
   }
@@ -734,10 +809,22 @@ function Invoke-V2Command($Manifest) {
   Write-Host "skipped: $skipped"
   Write-Host "evidence: $indexPath"
   Write-Host "classification: $($runtimeReport.failureCategory)"
+  if ($ResidentEnvironment) {
+    $assertionTime = if ($null -eq $secondsToFirstAssertion) { 'unknown' } else { $secondsToFirstAssertion }
+    Write-Host "seconds_to_first_business_assertion: $assertionTime"
+  }
   if ($status -ne 'PASS') { throw "[$($runtimeReport.failureCategory)] v2 system-test run did not pass" }
 }
 
+if ($ResidentEnvironment -and $Command -eq 'down') {
+  $poolPath = Join-Path $RuntimeDir 'resident-environment'
+  $resDown = Invoke-NonInteractivePowerShell -Arguments @('-File', (Join-Path $PSScriptRoot 'run-resolved-environment.ps1'), '-Command', 'down', '-PoolPath', $poolPath, '-OutputPath', (Join-Path $poolPath 'down.json'))
+  if ($resDown.exitCode -ne 0) { throw '[CONFIG_INFRA] resident environment cleanup failed' }
+  exit 0
+}
+
 $manifest = Get-Manifest
+if ($ResidentEnvironment -and [int]$manifest.schemaVersion -ne 2) { throw '[TEST_HARNESS] resident environment requires a v2 manifest' }
 if ($hasScenarioSelection -and [int]$manifest.schemaVersion -ne 2) { throw '[TEST_HARNESS] ScenarioIds requires a v2 canonical manifest' }
 if ([int]$manifest.schemaVersion -eq 2) {
   if ($hasScenarioSelection -and $ExecutionMode -eq 'orchestrated') {
