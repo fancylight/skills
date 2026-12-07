@@ -1,0 +1,4 @@
+interface:
+  display_name: "Flow 已部署环境接口回归"
+  short_description: "编写业务接口用例，在已部署环境回归并将实测证据归入当前需求"
+  default_prompt: "使用 $flow-codex-env-regression 按当前需求和授权环境执行接口回归，归档用例结论和证据。"

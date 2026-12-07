@@ -91,6 +91,7 @@ Discover 自动查已有 feedback、KB 选篇、`{root}/.flow/cdp` playbook（�
 | `flow-codex-test-report` | 执行 | 更新 task.md st-api 条目（须报告租约） |
 | `flow-codex-test` | 根 | implementation/result verify 门禁后编排 runner 并更新检查清单 |
 | `flow-codex-system-test` | 根/执行 | system-test runner（orchestrated / standalone evidence） |
+| `flow-codex-env-regression` | 根/业务执行 | 已部署测试环境接口回归、生产只读核验；将实测结论交回当前业务需求 |
 | `flow-codex-change` | 根 | 需求变更 |
 | `flow-codex-archive` | 根 | 归档 |
 | `flow-codex-feedback` | 根/执行 | 线上反馈调查（Discover + 可选 data-fix；`.flow/feedback/`） |

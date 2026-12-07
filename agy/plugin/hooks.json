@@ -1,0 +1,12 @@
+{
+  "flow-conversation": {
+    "enabled": true,
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "powershell.exe -NoLogo -NoProfile -NonInteractive -File ./scripts/session-start.ps1",
+        "timeout": 10
+      }
+    ]
+  }
+}

@@ -18,6 +18,7 @@ description: Flow 内部规则、模板和脚本索引；仅由相关 skill 按�
 | 需求实施、原范围修复、交付 | references/delivery.md；关键预期按 first-delivery.md |
 | 已授权多 agent 派发/审核/汇报 | references/checkpoints.md；当前项目必须允许委派 |
 | 正式集成测试状态操作 | references/test-controller.md、test-execution-cycle.md |
+| 已部署测试环境回归、生产只读接口核验与需求证据归档 | [flow-codex-env-regression](../flow-codex-env-regression/SKILL.md) |
 | 浏览器工作或侧栏关联 | references/platform.md 对应节；不启动 feedback |
 
 只读校验不要求补造派发/汇报历史；feedback 的独立规则不受 change 交付入口影响。平台特有约束见 references/platform.md，已有明确授权优先，不能由流程名称推导委派/发布权限。

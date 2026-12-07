@@ -29,7 +29,8 @@ $codex = Join-Path $temp 'codex-config'
 [IO.File]::WriteAllText((Join-Path $codex 'config.toml'), 'custom = true')
 $initialConfig = Snapshot $codex
 $result = Install $installer $target @('-CodexHome',$codex) $true 'clean'
-if ($result.changed.Count -ne 25 -or $result.hookChanged) { throw 'Unexpected clean install scope' }
+$expectedSkills = (Get-ChildItem -LiteralPath (Join-Path $repo 'codex/skills') -Directory -Filter 'flow-codex-*').Name
+if ((Compare-Object $expectedSkills $result.changed) -or $result.hookChanged) { throw 'Unexpected clean install scope' }
 $skills = Snapshot (Join-Path $target 'flow-codex-core')
 $repeat = Install $installer $target @('-CodexHome',$codex) $true 'repeat'
 if ($repeat.changed.Count) { throw 'Repeated install changed package' }

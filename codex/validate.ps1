@@ -24,6 +24,7 @@ $requiredSkills = @(
     "flow-codex-test-apply",
     "flow-codex-test-report",
     "flow-codex-system-test",
+    "flow-codex-env-regression",
     "flow-codex-change",
     "flow-codex-archive",
     "flow-codex-kb",

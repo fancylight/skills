@@ -1,0 +1,9 @@
+{
+  "name": "flow-agy",
+  "displayName": "Flow Skills",
+  "description": "Flow 需求设计、开发、测试与归档技能。",
+  "version": "0.1.0",
+  "author": {
+    "name": "Flow Skills"
+  }
+}
