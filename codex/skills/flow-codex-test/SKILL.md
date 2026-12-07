@@ -67,7 +67,7 @@ v2 `RUN_ONCE` 由认证后的 `system-test.ps1` 按 schema 分派到 `run-resolv
    `集成测试.md` 摘要，但不更新 task 完成状态。
 2. runner 返回后，只有 ceiling=`result` 才运行 `flow-codex-test-verify result`，传入当前 manifest、业务/测试 revision
    和原始报告路径；仅为 `execution` 时保留 evidence 并输出 `next: STOP_AWAIT_USER_AUTHORIZATION`。
-3. result PASS 才勾选 task 的“集成测试执行 PASS”，写入结果模板并输出：
+3. result PASS 才勾选 task 的“集成测试执行 PASS”。将结果模板内容写入根 `集成测试.md` 的本机集成测试区块，保留已有的测试环境与正式环境接口回归区块，并输出：
 
    正式结果 PASS 仅证明绑定范围的测试结果；是否推进根需求按 core [lifecycle-stages.md](../flow-codex-core/references/lifecycle-stages.md)。全部当前交付完成，并有约定测试环境验收通过或用户明确接收时才写 completed（待发版）。正式本地结果 PASS 或局部切片完成单独不足以推进；用户接收不补造本节 PASS、不提升 ceiling。实际测试环境验收或用户接收可沿该 reference 独立收口，无需假造本地 runner 记录。
 

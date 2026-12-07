@@ -101,6 +101,8 @@ try {
     if (-not $skillNames.Count) { throw 'No Flow skills were found.' }
     Test-FlowSkillPackage -Path $skills -SkillNames $skillNames
     foreach ($name in $skillNames) {
+        # This skill is distributed byte-for-byte across both hosts.
+        if ($name -eq 'flow-codex-env-regression') { continue }
         $agents = Join-Path $skills "$name/agents"
         Remove-Item -LiteralPath (Join-Path $agents 'openai.yaml') -WhatIf:$false
         if (-not (Get-ChildItem -LiteralPath $agents -Force)) { Remove-Item -LiteralPath $agents -WhatIf:$false }

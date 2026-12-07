@@ -57,7 +57,7 @@ WireMock 本次 mapping 的注册及响应验证放在 `runner.prepare`，失败
 4. 无论 PASS 或 FAIL，都必须生成 evidence index、原始报告索引和脱敏后的日志/桩/数据库证据目录（v2 使用 `evidence/runs/<run-id>/`；v1 使用 `evidence/current/`）。
    FAIL 时还必须生成 `failure-report.md`：覆盖每个 failure/error 的场景、方法、分类、确定性、首个证据和建议动作；原始
    报告缺失时明确标记 unavailable 与 `UNDETERMINED`，不得猜测业务缺陷或泄露 secret。
-5. orchestrated 结果将摘要镜像到根 `集成测试.md`；standalone smoke 只保存本次证据，不覆盖全量摘要。不得修改 task、概要设计或推导 Flow 完成。ceiling=`execution` 时，结果只可
+5. orchestrated 结果将摘要镜像到根 `集成测试.md` 的本机集成测试区块，保留已有的测试环境与正式环境接口回归区块；standalone smoke 只保存本次证据，不覆盖全量摘要。不得修改 task、概要设计或推导 Flow 完成。ceiling=`execution` 时，结果只可
    标记为 runner evidence，`next: STOP_AWAIT_USER_AUTHORIZATION`；不得自动进入 result verify。
 
 ## 结果

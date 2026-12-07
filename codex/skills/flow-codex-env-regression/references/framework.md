@@ -37,4 +37,4 @@ $fixtures = Join-Path $env:LOCALAPPDATA 'LaborApiRegression/test/sddj-inputs/sdd
 
 单用例用 `business sddj run --env test --case <ID>`，按用例补 `--actor ROLE=[CHANNEL:]PROFILE`、`--fixture <文件>`，测试写操作显式加写开关。有特定范围的套件可用 `business sddj suite --env test --plan <计划文件>`。`--plan-only` 只检查本机资料，不能作为实跑结果。
 
-正式环境使用已绑定的生产 profile。例如 `business sddj probe --env prod --profile <生产只读别名>` 只核对组件授权；如需验收组件应有的开关状态，应使用带明确预期的只读用例。执行前确认所用操作声明 `prod_allowed=True` 且实际无写副作用。生产不启用写开关，不运行测试套件的造数、清理或测试专用通道。
+正式环境在发版后、上线前使用已绑定的生产 profile。例如 `business sddj probe --env prod --profile <生产只读别名>` 只核对组件授权；如需验收组件应有的开关状态，应使用带明确预期的只读用例。执行前确认所用操作声明 `prod_allowed=True` 且实际无写副作用。生产不启用写开关，不运行测试套件的造数、清理或测试专用通道。

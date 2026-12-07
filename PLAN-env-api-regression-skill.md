@@ -55,11 +55,18 @@
    - **测试脚本/断言/绑定问题**（如漏传参数、ES 未轮询、绑错组织层级）：在测试套件侧直接修正并复跑；
    - **外部环境/授权/基线缺口**（如项目授权到期、缺非灰度对照租户）：如实记录阻塞原因，不造假通过。
 
-### 3.4 集成测试文档与报告归档规范（核心纠偏）
-- **归属原则**：业务回归用例和实跑报告必须归属到**对应的业务需求目录**，不得混入框架目录或仅留在 `%LOCALAPPDATA%` 临时路径：
-  - 用例文档：`.flow/changes/<需求目录>/design/<业务>接口回归用例.md`（或需求根目录约定的测试文档位置）；
-  - 实跑报告：`.flow/changes/<需求目录>/records/接口回归报告.md`；按既有证据索引或 `evidence/<本轮标识>/` 保存脱敏 JSON 摘要和必要明细，以相对链接交接；
-  - 同步在需求 `task.md` 中如实登记测试环境验证结论（通过数、部分验证、真实 Bug、拍板不修项与外部缺口）。部分验证单列，不计入通过。阶段转换按 core 的 lifecycle-stages.md 核对整项接收条件。
+### 3.4 集成测试文档与报告归档规范
+
+以当前业务需求 `.flow/changes/<需求目录>/` 为根。用例和报告使用固定文件名，按实际目标环境写入。
+
+| 范围 | 用例 | 报告 |
+| --- | --- | --- |
+| 测试环境授权读写回归 | `集成测试/test/接口回归用例.md` | `集成测试/test/接口回归报告.md` |
+| 正式环境发版后、上线前只读核验 | `集成测试/prod/接口回归用例.md` | `集成测试/prod/接口回归报告.md` |
+
+- 根 `集成测试.md` 为统一总览。保留既有本机集成测试内容，原位维护「测试环境接口回归」和「正式环境接口回归」两节，汇总各自的实测范围与结论，为已有用例和报告提供相对链接。三种验证各有验收范围。未执行标「未运行」。
+- 脱敏 JSON 摘要和明细保存于 `evidence/env-regression-<env>-<YYYY-MM-DD>/`，日期取本轮运行日期。同环境同日多轮按 `run_id` 保留，报告用相对链接定位。
+- 在 `task.md` 的现有检查清单登记实测口径、计数、缺口和链接。部分验证单列，阶段转换按 core 的 lifecycle-stages.md 核对整项接收条件。
 
 ---
 
@@ -81,6 +88,6 @@
 ## 5. 验收标准
 
 1. `codex/validate.ps1` 通过；
-2. Codex 全局目录（`~/.agents/skills/flow-codex-env-regression`）与 AGY 全局插件目录（`~/.gemini/config/plugins/flow-agy/skills/flow-codex-env-regression`）均可发现新技能，正文及引用内容一致；Codex 专属 agents/openai.yaml 仅随 Codex 包安装；
+2. Codex 全局目录（`~/.agents/skills/flow-codex-env-regression`）与 AGY 全局插件目录（`~/.gemini/config/plugins/flow-agy/skills/flow-codex-env-regression`）均可发现新技能，全部相对文件路径及逐文件 SHA-256 一致，包含 `agents/openai.yaml`。
 3. 任意后端开发对话加载该 Skill 后，无需翻阅历史聊天记录即可明确知道：框架在哪、如何新增 `suites/<biz>/`、如何无头复用 `geipToken`/三级组织/下游登记/`open-service` 鉴权、如何跑测试、以及如何将用例与报告归档到当前业务需求目录；
 4. 验收通过后，将由山东电建一开发对话（`01a22f3f-46da-7792-9328-c96ee4e68b2a`）作为首个真实需求调用该 Skill 完成电建测试文档归位与剩余项闭环。
