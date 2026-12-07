@@ -185,6 +185,17 @@ cd path\to\skills
 .\codex\validate.ps1             # 校验 skill 完整性
 ```
 
+### Antigravity App
+
+在 Windows 上使用 PowerShell 7，先将插件安装到已有的隔离项目，再从 App 的 Customizations 核对加载结果。
+
+```powershell
+pwsh -NoProfile -File .\agy\install.ps1 -WorkspaceRoot 'C:\temp\flow-agy-sandbox' -WhatIf
+pwsh -NoProfile -File .\agy\install.ps1 -WorkspaceRoot 'C:\temp\flow-agy-sandbox'
+```
+
+需要跨项目使用时改用 `-Global`，安装到用户主目录下的 `.gemini/config/plugins/flow-agy`。插件包从同一套 `flow-codex-*` 技能生成，App 验收步骤和 Flow Board 交接见 [AGY 验收清单](agy/ACCEPTANCE.md)。
+
 ### Claude Code
 
 ```bash
@@ -273,6 +284,8 @@ GPT-6 与 GPT-5.6 Sol 共用规则，模型效果以真实回放为准；未运�
 
 ### 集成测试全过程观测
 
+Codex 和 AGY 共用 v2 本地常驻入口。对同一测试工作区和需求，先用 `flow-test.ps1 env up` 准备并启动，之后用 `run` 批量跑已有用例。构件变更后用 `env restart <服务 ID>` 更新单个服务，`env doctor` 检查，`env down` 释放本需求的进程。命令参数见 [系统测试技能](codex/skills/flow-codex-system-test/SKILL.md#本地常驻环境)。
+
 测试设计首先生成业务总览与具名明细表，技术附录仍从同一 `test-cases.yaml` 派生。初始化、触发、完成判定、断言、清理和执行成本围绕这些用例设计，静态预检通过不等于服务已就绪。
 
 各测试技能从首次 design 开始维护追加式 `test-timeline.jsonl`，用 `flow-test.ps1 timeline` 的 enter/pause/resume/finish/summary 记录阶段和原因。脚本统计总墙钟耗时、阶段往返、等待与用户介入；未知间隔如实标注，计时失败不阻断测试。实际断言埋点缺失时不推测首次断言时间。计时与30分钟执行硬预算独立，暂停和重启不能延长预算。
@@ -281,7 +294,7 @@ GPT-6 与 GPT-5.6 Sol 共用规则，模型效果以真实回放为准；未运�
 
 ## Codex 需求工作区与阶段交付
 
-集成测试将静态预检与运行时存储就绪分开：配置提供器就绪后，逐项只读核验锁定的表、列和必要索引，全部通过才启动 SUT。受控运行须具有目标分支实际文件的 facade/controller/runner 认证；存量需求保留原分支，定点合入通用框架提交、重新认证，再由原 controller 接纳版本。升级不刷新预算，也不代表业务验收通过。详见 [就绪检查与升级](codex/skills/flow-codex-core/references/test-readiness.md)。
+正式集成测试将静态预检与运行时存储就绪分开：配置提供器就绪后，逐项只读核验锁定的表、列和必要索引，全部通过才启动 SUT。受控运行须具有目标分支实际文件的 facade/controller/runner 认证；存量需求保留原分支，定点合入通用框架提交、重新认证，再由原 controller 接纳版本。升级不刷新预算，也不代表业务验收通过。详见 [就绪检查与升级](codex/skills/flow-codex-core/references/test-readiness.md)。
 
 需求状态回读后同步关联 Codex 对话的标题状态标记与侧栏分区：设计中、开发中、已完成（含归档）。保留业务名称、角色标签与日期，两项分别回读和报告；只读查询不修改侧栏。规则统一维护在 [对话关联与侧栏同步](codex/skills/flow-codex-core/references/conversation-links.md)。
 
